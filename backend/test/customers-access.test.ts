@@ -64,7 +64,7 @@ d('permisos sobre clientes', async () => {
     expect(await stored()).toBe(0);
   });
 
-  it('con solo el panel ve métricas y lista, sin identificar a nadie', async () => {
+  it('nivel 1: ve métricas y lista, sin identificar a nadie', async () => {
     await allow({ customersPanel: true });
     const o = await brand.get(`/api/dashboard/customers/overview?${range}`).expect(200);
     expect(o.body.current).toMatchObject({ customers: 1, newCustomers: 1, newToStore: 1 });
@@ -79,11 +79,17 @@ d('permisos sobre clientes', async () => {
     // El código no es el seudónimo interno ni sirve para cruzar marcas.
     const { rows } = await pool.query('SELECT customer_key FROM orders WHERE id = 990000001');
     expect(rows[0].customer_key.toUpperCase()).not.toContain(code);
+    const sales = await brand.get(`/api/dashboard/sales?${range}`).expect(200);
+    const salesCsv = await brand.get(`/api/dashboard/sales.csv?${range}`).expect(200);
+    for (const pii of PII) expect(JSON.stringify(sales.body) + salesCsv.text).not.toContain(pii);
     expect(await stored()).toBe(0);
   });
 
-  it('al dar permiso de contacto se pide releer el histórico y entonces ve los datos de sus compradores', async () => {
-    await allow({ customersContact: true });
+  it('nivel 2: se pide releer el histórico y entonces ve los datos de sus compradores', async () => {
+    await allow({ customersPanel: false });
+    await allow({ customersContact: true }); // incluye el nivel 1
+    expect((await brand.get('/api/auth/me').expect(200)).body.brand).toMatchObject({ customersPanel: true, customersContact: true });
+    await admin.patch(`/api/admin/brands/${brandId}`).send({ customersPanel: false, customersContact: true }).expect(400);
     const pending = await pool.query(`SELECT 1 FROM sync_state WHERE key = 'contacts_reload'`);
     expect(pending.rows).toHaveLength(1);
     await saveRawOrder(rawOrder(990000001));
@@ -113,10 +119,25 @@ d('permisos sobre clientes', async () => {
     expect(await stored()).toBe(1);
   });
 
-  it('al quitar el permiso se borran los datos guardados', async () => {
+  it('la marca no puede cambiar su propio nivel', async () => {
+    await brand.patch(`/api/admin/brands/${brandId}`).send({ customersContact: true }).expect(403);
+  });
+
+  it('al bajar al nivel 1 se borran los datos guardados y el panel sigue', async () => {
     await allow({ customersContact: false });
     expect(await stored()).toBe(0);
     const list = await brand.get(`/api/dashboard/customers?${range}`).expect(200);
     expect(list.body.rows[0].contact).toBeNull();
+  });
+
+  it('al quitar el panel también se quita el acceso completo', async () => {
+    await allow({ customersContact: true });
+    await saveRawOrder(rawOrder(990000001));
+    expect(await stored()).toBe(1);
+    await allow({ customersPanel: false });
+    expect(await stored()).toBe(0);
+    await brand.get(`/api/dashboard/customers?${range}`).expect(403);
+    const sales = await brand.get(`/api/dashboard/sales?${range}`).expect(200);
+    expect(sales.body.rows[0].customer).toBeNull();
   });
 });

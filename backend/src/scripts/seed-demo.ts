@@ -17,7 +17,7 @@ async function main() {
   await pool.query(`INSERT INTO brands (name, slug, tn_brand_name, contact_name, contact_email, commission_rate, show_payout, monthly_goal, low_stock_threshold,
                                         customers_panel, customers_contact)
     VALUES ('We Flow', 'we-flow', 'We Flow', 'Equipo We Flow', 'hola@weflow.example', 0.35, true, 150000, 5, true, true),
-           ('Paradise', 'paradise', 'Paradise', 'Paradise MX', 'hola@paradisemx.example', NULL, false, 80000, 10, false, false)
+           ('Paradise', 'paradise', 'Paradise', 'Paradise MX', 'hola@paradisemx.example', NULL, false, 80000, 10, true, false)
     ON CONFLICT DO NOTHING`);
   for (const p of data.products) {
     await tx((db) => upsertProduct(db, {

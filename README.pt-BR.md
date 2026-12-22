@@ -50,18 +50,18 @@ A interface para as marcas está em **espanhol (México)**. Esta é a versão em
 
 Filtros globais: período (7/30/90 dias, este mês, mês passado, este ano, 12 meses, personalizado), status (pagas, pendentes, canceladas, todas) e estado de envio.
 
-**Admin Paradise** (role `admin`): troca de marca na barra lateral, cadastro de marcas (ligadas pelo campo *Marca* do produto na Tienda Nube), permissões de clientes por marca, destinatários do relatório semanal por marca, usuários com senha temporária, e tela de sincronização (status, sincronizar agora; webhooks só com a Opção B).
+**Admin Paradise** (role `admin`): troca de marca na barra lateral, cadastro de marcas (ligadas pelo campo *Marca* do produto na Tienda Nube), nível de acesso a clientes por marca, destinatários do relatório semanal por marca, usuários com senha temporária, e tela de sincronização (status, sincronizar agora; webhooks só com a Opção B).
 
 ![Tela Clientes com dados de demonstração](docs/img/clientes.png)
 
 ## Privacidade (regra principal)
 
 - A sincronização é uma **lista branca** (`backend/src/tiendanube/sanitize.ts`): do pedido só se guardam número, datas, status, valores, cupom, **estado e cidade** de envio e as linhas de produto. Endereço, documento, notas e IP do cliente são sempre descartados antes de chegar ao banco. Há testes automáticos garantindo isso.
-- **O que cada marca vê sobre os clientes é decidido marca por marca**, em *Admin › Marcas › Clientes de la marca*. São duas permissões independentes, as duas **desligadas por padrão**:
-  - **Painel de clientes**: abre a tela *Clientes*. Sozinho não identifica ninguém: cada cliente aparece com um código, diferente em cada marca, para que duas marcas não consigam cruzar as listas.
-  - **Dados de contato**: mostra nome, e-mail e telefone de quem pagou um pedido com produtos daquela marca, em *Ventas* e em *Clientes*.
-- Nome, e-mail e telefone são guardados **somente** para clientes de marcas com a permissão de contato. Ao desligar, eles são apagados do banco na hora (um cliente que também é de outra marca com permissão continua para ela). Para os demais, o pedido guarda só um código irreversível (HMAC com `JWT_SECRET`), usado para saber que dois pedidos são da mesma pessoa.
-- Antes de ligar os dados de contato, confira se o aviso de privacidade da loja cobre o compartilhamento com a marca. No México, a transferência a terceiros segue os artigos 35 e 36 da [LFPDPPP](https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf).
+- **O que cada marca vê sobre os clientes é decidido marca por marca**, em *Admin › Marcas › Clientes de la marca*. São dois níveis de acesso, os dois **desligados por padrão**:
+  - **Nível 1, insights sem dados pessoais**: abre a tela *Clientes* com métricas, segmentos e sugestões. Não identifica ninguém: cada cliente aparece com um código, diferente em cada marca, para que duas marcas não consigam cruzar as listas.
+  - **Nível 2, acesso completo**: inclui o nível 1 e também mostra nome, e-mail e telefone de quem pagou um pedido com produtos daquela marca, em *Clientes*, em *Ventas* e nos arquivos CSV. O endereço nunca é mostrado.
+- Nome, e-mail e telefone são guardados **somente** para clientes de marcas com acesso completo. Ao desligar, eles são apagados do banco na hora (um cliente que também é de outra marca com acesso completo continua para ela). Para os demais, o pedido guarda só um código irreversível (HMAC com `JWT_SECRET`), usado para saber que dois pedidos são da mesma pessoa.
+- Antes de dar acesso completo, confira se o aviso de privacidade da loja cobre o compartilhamento com a marca. No México, a transferência a terceiros segue os artigos 35 e 36 da [LFPDPPP](https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf).
 - Todas as consultas do dashboard filtram `brand_id` pelo usuário logado no servidor. Um usuário de marca que tente passar `?brandId=` de outra marca é ignorado (teste automático).
 - A marca vê apenas as **linhas dos seus produtos**: nunca o total do pedido nem produtos de outras marcas (o "compram junto" só mostra produtos da mesma marca).
 
@@ -333,7 +333,7 @@ As migrações do banco rodam sozinhas quando o app sobe.
 gunzip -c /opt/backups/collab-AAAA-MM-DD.sql.gz | docker compose exec -T db psql -U collab collab
 ```
 
-Os backups ficam na mesma VPS, então copie um para fora de vez em quando. Se alguma marca tiver a permissão de contato, os backups contêm dados de clientes: proteja-os e lembre que um contato apagado hoje continua nos backups antigos até eles vencerem.
+Os backups ficam na mesma VPS, então copie um para fora de vez em quando. Se alguma marca tiver acesso completo aos clientes, os backups contêm dados de clientes: proteja-os e lembre que um contato apagado hoje continua nos backups antigos até eles vencerem.
 
 ## Problemas comuns
 

@@ -50,18 +50,18 @@ The interface for brands is in **Spanish (Mexico)**. This is the English version
 
 Global filters: period (7/30/90 days, this month, last month, this year, 12 months, custom range), order status (paid, pending, cancelled, all) and shipping state. On phones they sit in one row that scrolls sideways.
 
-**Paradise admin** (role `admin`): brand switcher in the sidebar, brand setup (linked through the product's *Brand* field in Tienda Nube), customer permissions per brand, weekly report recipients per brand, users with temporary passwords, and a sync screen (status, sync now; webhooks only with Option B).
+**Paradise admin** (role `admin`): brand switcher in the sidebar, brand setup (linked through the product's *Brand* field in Tienda Nube), level of customer access per brand, weekly report recipients per brand, users with temporary passwords, and a sync screen (status, sync now; webhooks only with Option B).
 
 ![Customers screen with demo data](docs/img/clientes.png)
 
 ## Privacy (the main rule)
 
 - Sync uses an **allowlist** (`backend/src/tiendanube/sanitize.ts`). From each order it keeps only the number, dates, statuses, amounts, coupon, shipping **state and city**, and the product lines. Address, ID number, notes and IP are always discarded before they reach the database. Automated tests check this.
-- **What a brand sees about customers is decided per brand**, in *Admin › Marcas › Clientes de la marca*. There are two independent permissions, both **off by default**:
-  - **Customer dashboard**: opens the *Clientes* screen. On its own it identifies nobody: each customer appears as a code, and the code is different for every brand, so two brands can't cross their lists.
-  - **Contact data**: shows the name, email and phone of people who paid for an order with products of that brand, in *Ventas* and in *Clientes*.
-- Name, email and phone are stored **only** for customers of brands with the contact permission. Turning it off deletes them from the database right away (a customer shared with another permitted brand stays for that brand). For everyone else, an order keeps only an irreversible code (HMAC with `JWT_SECRET`), used to know that two orders came from the same person.
-- Before turning on contact data, make sure the store's privacy notice covers sharing it with the brand. In Mexico, transfers to third parties are ruled by articles 35 and 36 of the [LFPDPPP](https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf).
+- **What a brand sees about customers is decided per brand**, in *Admin › Marcas › Clientes de la marca*. There are two levels of access, both **off by default**:
+  - **Level 1, insights without personal data**: opens the *Clientes* screen with metrics, segments and suggestions. It identifies nobody: each customer appears as a code, and the code is different for every brand, so two brands can't cross their lists.
+  - **Level 2, full access**: includes level 1 and also shows the name, email and phone of people who paid for an order with products of that brand, in *Clientes*, in *Ventas* and in the CSV files. The address is never shown.
+- Name, email and phone are stored **only** for customers of brands with full access. Turning it off deletes them from the database right away (a customer shared with another brand that has full access stays for that brand). For everyone else, an order keeps only an irreversible code (HMAC with `JWT_SECRET`), used to know that two orders came from the same person.
+- Before giving full access, make sure the store's privacy notice covers sharing it with the brand. In Mexico, transfers to third parties are ruled by articles 35 and 36 of the [LFPDPPP](https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPDPPP.pdf).
 - Every dashboard query filters `brand_id` by the logged-in user, on the server. A brand user who passes another brand's `?brandId=` is ignored (automated test).
 - A brand sees only **the lines of its own products**: never the order total or products from other brands (the "bought together" view only shows products of the same brand).
 
@@ -333,7 +333,7 @@ Database migrations run on their own when the app starts.
 gunzip -c /opt/backups/collab-YYYY-MM-DD.sql.gz | docker compose exec -T db psql -U collab collab
 ```
 
-Backups stay on the same VPS, so copy one elsewhere from time to time. If a brand has the contact permission, backups contain customer data: protect them, and remember that a contact deleted today stays in the old backups until they expire.
+Backups stay on the same VPS, so copy one elsewhere from time to time. If a brand has full access to its customers, backups contain customer data: protect them, and remember that a contact deleted today stays in the old backups until they expire.
 
 ## Troubleshooting
 

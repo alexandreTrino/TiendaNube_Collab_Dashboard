@@ -14,7 +14,7 @@ const parseEmails = (text: string) => [...new Set(text.split(/[\s,;]+/).map((e) 
 const looksLikeEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 const customersLabel = (b: AdminBrand) =>
-  b.customersPanel && b.customersContact ? 'Panel y datos' : b.customersPanel ? 'Solo panel' : b.customersContact ? 'Solo datos' : <span className="text-muted">Sin acceso</span>;
+  b.customersContact ? 'Acceso completo' : b.customersPanel ? 'Solo insights' : <span className="text-muted">Sin acceso</span>;
 
 export default function Brands() {
   const qc = useQueryClient();
@@ -51,6 +51,10 @@ export default function Brands() {
   };
   const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setDraft({ ...draft!, [k]: e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value });
+
+  /** Los niveles van en orden: el completo incluye el panel, y sin panel no hay datos personales. */
+  const setPanel = (on: boolean) => setDraft({ ...draft!, customersPanel: on, customersContact: on && draft!.customersContact });
+  const setContact = (on: boolean) => setDraft({ ...draft!, customersContact: on, customersPanel: on || draft!.customersPanel });
 
   if (brands.error) return <ErrorBox error={brands.error} />;
   return (
@@ -140,11 +144,11 @@ export default function Brands() {
             <fieldset className="space-y-2 border-t border-line pt-4 sm:col-span-2">
               <legend className="sr-only">Clientes de la marca</legend>
               <p className="text-[15px] font-semibold">Clientes de la marca</p>
-              <p className="text-[13px] text-muted">Son dos permisos independientes. Si no los activas, la marca no ve nada sobre sus clientes.</p>
-              <CheckField id="b-cust-panel" label="La marca ve el panel de clientes" checked={draft.customersPanel} onChange={set('customersPanel')}
-                help="Agrega la sección Clientes a su panel: clientes nuevos por período, cuántos regresan, cada cuánto recompran, segmentos y sugerencias. Por sí solo no identifica a nadie: cada cliente aparece con un código." />
-              <CheckField id="b-cust-contact" label="La marca ve los datos de contacto de sus clientes" checked={draft.customersContact} onChange={set('customersContact')}
-                help="Muestra nombre, correo y teléfono de quienes pagaron un pedido con productos de esta marca, en Ventas y en el panel de clientes si está activo. Nunca se muestran la dirección ni otros productos que hayan comprado. Si la apagas, los datos se borran del dashboard." />
+              <p className="text-[13px] text-muted">Son dos niveles de acceso. Si no activas ninguno, la marca no ve nada sobre sus clientes.</p>
+              <CheckField id="b-cust-panel" label="Nivel 1: insights de clientes, sin datos personales" checked={draft.customersPanel} onChange={(e) => setPanel(e.target.checked)}
+                help="Agrega la sección Clientes a su panel: clientes nuevos por período, cuántos regresan, cada cuánto recompran, segmentos y sugerencias. No identifica a nadie: cada cliente aparece con un código, sin nombre, correo ni teléfono." />
+              <CheckField id="b-cust-contact" label="Nivel 2: acceso completo, con nombre, correo y teléfono" checked={draft.customersContact} onChange={(e) => setContact(e.target.checked)}
+                help="Incluye el nivel 1 y además muestra nombre, correo y teléfono de quienes pagaron un pedido con productos de esta marca, en Clientes, en Ventas y en los archivos CSV. Nunca se muestran la dirección ni los productos de otras marcas. Si lo apagas, los datos se borran del dashboard." />
               {draft.customersContact && (
                 <p className="flex gap-2 rounded-lg bg-[color-mix(in_srgb,var(--warn)_18%,transparent)] px-3 py-2 text-[13px]" role="note">
                   <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />

@@ -28,10 +28,20 @@ const brandSchema = z.object({
   reportEmails: z.array(z.string().trim().toLowerCase().email().max(200)).max(30)
     .transform((list) => [...new Set(list)]).optional(),
   reportToUsers: z.boolean().optional(),
-  // Permisos sobre clientes: apagados mientras un admin no los active.
+  // Acceso a clientes, apagado mientras un admin no lo active: nivel 1 (panel) y nivel 2 (panel y datos personales).
   customersPanel: z.boolean().optional(),
   customersContact: z.boolean().optional(),
 });
+
+/** El nivel 2 incluye el 1: dar los datos personales activa el panel, y quitar el panel quita los datos. */
+function customerLevels<T extends { customersPanel?: boolean; customersContact?: boolean }>(b: T): T {
+  if (b.customersContact && b.customersPanel === false) {
+    throw new z.ZodError([{ code: 'custom', path: ['customersContact'], message: 'El acceso completo incluye el panel de clientes', input: b }]);
+  }
+  if (b.customersContact) return { ...b, customersPanel: true };
+  if (b.customersPanel === false) return { ...b, customersContact: false };
+  return b;
+}
 
 /** Aplica un cambio en el permiso de datos de contacto: borra lo que ya no se puede ver o carga lo que falta. */
 async function applyContactPermission() {
@@ -70,7 +80,7 @@ adminRouter.get('/brands/unassigned', async (_req, res) => {
 });
 
 adminRouter.post('/brands', async (req, res) => {
-  const b = brandSchema.parse(req.body);
+  const b = customerLevels(brandSchema.parse(req.body));
   const { rows } = await query(
     `INSERT INTO brands (name, slug, tn_brand_name, logo_url, description, contact_name, contact_email, commission_rate,
                          show_payout, monthly_goal, low_stock_threshold, active, report_emails, report_to_users,
@@ -88,7 +98,7 @@ adminRouter.post('/brands', async (req, res) => {
 });
 
 adminRouter.patch('/brands/:id', async (req, res) => {
-  const b = brandSchema.partial().parse(req.body);
+  const b = customerLevels(brandSchema.partial().parse(req.body));
   const map: Record<string, string> = {
     name: 'name', tnBrandName: 'tn_brand_name', logoUrl: 'logo_url', description: 'description', contactName: 'contact_name',
     contactEmail: 'contact_email', commissionRate: 'commission_rate', showPayout: 'show_payout', monthlyGoal: 'monthly_goal',
