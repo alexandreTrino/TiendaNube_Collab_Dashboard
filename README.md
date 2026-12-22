@@ -1,137 +1,143 @@
 # Paradise Collab Dashboard
 
-Dashboard com login para que cada marca parceira veja as vendas **dos seus próprios produtos** dentro da loja Paradise MX (Tienda Nube), sem nunca ver dados dos clientes finais nem de outras marcas.
+🇧🇷 [Leia em português](README.pt-BR.md)
 
-A interface para as marcas está em **espanhol (México)**. Esta documentação está em português.
+A dashboard with login where each partner brand sees the sales **of its own products** in the Paradise MX store (Tienda Nube). Brands never see end-customer data or data from other brands.
 
-## O que a marca vê
+The interface for brands is in **Spanish (Mexico)**. This is the English version of the documentation.
 
-| Tela | Conteúdo |
+## What a brand sees
+
+| Screen | Content |
 |---|---|
-| **Resumen** | Frase-resumo do período, venta neta com comparação contra o período anterior, gráfico diário/semanal/mensal (venda, unidades ou pedidos) com a linha do período anterior, KPIs (pedidos, unidades, ticket médio, unidades por pedido, descontos, produtos vendidos), leituras automáticas ("Gua sha acelera +35%", "sábado é seu melhor dia", alertas de estoque), meta do mês com projeção de fechamento, liquidação estimada (venda − comissão Paradise, opcional por marca), status dos pedidos, top produtos, estados do México e mapa de calor dia × hora. |
-| **Productos** | Ranking com participação, unidades, pedidos, preço médio pago, variação vs. período anterior e estoque. Busca e ordenação. |
-| **Detalle de producto** | KPIs, evolução, variantes (vendas e estoque), estados que mais compram, produtos da mesma marca comprados juntos e cobertura de estoque em dias. |
-| **Ventas** | Lista de pedidos que tiveram produtos da marca: nº do pedido, data, itens da marca (SKU, qtd, preço, desconto rateado, neto), cupom, cidade/estado e status. Exportação CSV. |
-| **Inventario** | Estoque por variante, ritmo de venda de 30 dias, dias de cobertura e alertas (agotado / stock bajo). |
-| **Perfil** | Dados da marca (desde quando está na Paradise, primeira venda, contato, meta, comissão se habilitada) e troca de senha. |
+| **Resumen** (Overview) | A one-line summary of the period, net sales compared with the previous period, a daily/weekly/monthly chart (sales, units or orders) with the previous period's line, KPIs (orders, units, average ticket, units per order, discounts, products sold), automatic insights ("Gua sha up 35%", "Saturday is your best day", stock alerts), the monthly goal with an end-of-month projection, estimated payout (sales minus the Paradise commission, optional per brand), order statuses, top products, Mexican states and a day × hour heat map. |
+| **Productos** (Products) | Ranking with share, units, orders, average price paid, change vs. the previous period and stock. Search and sorting. |
+| **Detalle de producto** (Product detail) | KPIs, trend, variants (sales and stock), states that buy the most, products of the same brand bought together and stock coverage in days. |
+| **Ventas** (Sales) | Orders that include the brand's products: order number, date, the brand's line items (SKU, quantity, price, prorated discount, net), coupon, city/state and status. CSV export. |
+| **Inventario** (Inventory) | Stock per variant, 30-day sales pace, days of coverage and alerts (out of stock / low stock). |
+| **Perfil** (Profile) | Brand details (time with Paradise, first sale, contact, goal, commission if enabled) and password change. |
 
-Filtros globais: período (7/30/90 dias, este mês, mês passado, este ano, 12 meses, personalizado), status (pagas, pendentes, canceladas, todas) e estado de envio.
+Global filters: period (7/30/90 days, this month, last month, this year, 12 months, custom range), order status (paid, pending, cancelled, all) and shipping state. On phones they sit in one row that scrolls sideways.
 
-**Admin Paradise** (role `admin`): troca de marca na barra lateral, cadastro de marcas (ligadas pelo campo *Marca* do produto na Tienda Nube), usuários com senha temporária, e tela de sincronização (conectar Tienda Nube, sincronizar, registrar webhooks).
+**Paradise admin** (role `admin`): brand switcher in the sidebar, brand setup (linked through the product's *Brand* field in Tienda Nube), weekly report recipients per brand, users with temporary passwords, and a sync screen (status, sync now; webhooks only with Option B).
 
-## Privacidade (regra principal)
+## Privacy (the main rule)
 
-- A sincronização é uma **lista branca** (`backend/src/tiendanube/sanitize.ts`): do pedido só se guardam número, datas, status, valores, cupom, **estado e cidade** de envio e as linhas de produto. Nome, e-mail, telefone, endereço, documento, notas e IP do cliente são descartados antes de chegar ao banco. Há teste automático garantindo isso.
-- Todas as consultas do dashboard filtram `brand_id` pelo usuário logado no servidor. Um usuário de marca que tente passar `?brandId=` de outra marca é ignorado (teste automático).
-- A marca vê apenas as **linhas dos seus produtos**: nunca o total do pedido nem produtos de outras marcas (o "compram junto" só mostra produtos da mesma marca).
+- Sync uses an **allowlist** (`backend/src/tiendanube/sanitize.ts`). From each order it keeps only the number, dates, statuses, amounts, coupon, shipping **state and city**, and the product lines. Customer name, email, phone, address, ID number, notes and IP are discarded before they reach the database. An automated test checks this.
+- Every dashboard query filters `brand_id` by the logged-in user, on the server. A brand user who passes another brand's `?brandId=` is ignored (automated test).
+- A brand sees only **the lines of its own products**: never the order total or products from other brands (the "bought together" view only shows products of the same brand).
 
-## Arquitetura
+## Architecture
 
 ```
-Tienda Nube ──webhooks (pedido/produto)──▶  app Node (Express)  ◀── navegador das marcas (React)
-     ▲                                          │   └─ /api/internal/* ◀── n8n (relatório semanal)
-     └──── API REST (sync a cada 15 min) ───────┤
+Tienda Nube ──webhooks (Option B only)──▶  Node app (Express)  ◀── brands' browser (React)
+     ▲                                          │   └─ /api/internal/* ◀── n8n (weekly report)
+     └──── REST API (sync every 15 min) ────────┤
                                                 ▼
-                                         PostgreSQL (sem dados pessoais)
+                                         PostgreSQL (no personal data)
 ```
 
-- **backend/**: Node 22 + Express 5 + PostgreSQL (`pg`, migrações SQL). Login com cookie httpOnly (JWT), bcrypt, limite de tentativas, Helmet/CSP, proteção CSRF (mutações só com JSON).
-- **frontend/**: React 19 + Vite + Tailwind 4 + Recharts. Servido pelo próprio backend (um único container).
-- **Sincronização**: webhooks `order/*` e `product/*` (assinatura HMAC verificada) + varredura incremental a cada 15 min + carga histórica inicial por janelas mensais.
-- **n8n**: e-mail semanal para cada marca (`n8n/relatorio-semanal.workflow.json`).
+- **backend/**: Node 22 + Express 5 + PostgreSQL (`pg`, SQL migrations). Login with an httpOnly cookie (JWT), bcrypt, login rate limit, Helmet/CSP, CSRF protection (mutations accept JSON only).
+- **frontend/**: React 19 + Vite + Tailwind 4 + Recharts. Served by the backend itself (a single container).
+- **Sync**: an incremental pass every 15 minutes plus an initial history load in monthly windows. With the Partner Portal app (Option B), also real-time `order/*` and `product/*` webhooks (HMAC signature verified).
+- **n8n**: a weekly email for each brand (`n8n/relatorio-semanal.workflow.json`).
 
-### Regras de negócio
+### Business rules
 
-- **Venta neta** = preço × quantidade − desconto do pedido rateado proporcionalmente entre as linhas, **sem frete**.
-- **Venta pagada** = pedido não cancelado com pagamento `paid`, `partially_paid` ou `partially_refunded`.
-- Datas no fuso **America/Mexico_City**, pela data de conclusão do checkout (igual ao painel da Tienda Nube).
-- A marca de cada produto vem do campo **Marca** do produto na Tienda Nube (hoje: "Paradise" e "We Flow"). Se um produto mudar de marca, o histórico é reatribuído.
-- Estoque: alerta "bajo" quando ≤ limite da marca (padrão 5) ou quando dura menos de 14 dias no ritmo atual.
+- **Net sales** = price × quantity − the order discount prorated across the lines, **excluding shipping**.
+- **Paid sale** = an order that is not cancelled, with payment `paid`, `partially_paid` or `partially_refunded`.
+- Dates use the **America/Mexico_City** time zone and the checkout completion date (same as the Tienda Nube admin).
+- Each product's brand comes from the product's **Brand** field in Tienda Nube (today: "Paradise" and "We Flow"). If a product changes brand, its history is reassigned.
+- Stock: "low" when at or below the brand's threshold (default 5), or when it will last less than 14 days at the current pace.
 
-## Rodar localmente (com dados de demonstração)
+## Run locally (with demo data)
 
 ```bash
-# Postgres local (ou docker run -e POSTGRES_PASSWORD=collab -p 5432:5432 postgres:16)
-createuser collab -P   # senha: collab
+# Local Postgres (or docker run -e POSTGRES_PASSWORD=collab -p 5432:5432 postgres:16)
+createuser collab -P   # password: collab
 createdb collab -O collab
 
 npm install
-npm run seed-demo -w backend   # cria marcas, produtos, ~2.300 pedidos fictícios e usuários
-npm run dev:api                # API em :3000
-npm run dev:web                # front em http://localhost:5173
+npm run seed-demo -w backend   # creates brands, products, ~2,300 fake orders and users
+npm run dev:api                # API on :3000
+npm run dev:web                # front end on http://localhost:5173
 ```
 
-Usuários demo: `ceo@weflow.demo` (marca) e `admin@demo.local` (admin), senha `demo12345a`.
+Demo users: `ceo@weflow.demo` (brand) and `admin@demo.local` (admin), password `demo12345a`.
 
-Testes: `npm test` (com `DATABASE_URL` apontando para o banco com o seed, roda também os testes de isolamento entre marcas).
+Tests: `npm test`. With `DATABASE_URL` pointing to the seeded database, it also runs the brand isolation tests.
 
-Protótipo sem backend: `npm run build:demo -w frontend` gera `frontend/dist-demo/` com dados fictícios calculados no navegador.
+Prototype without a backend: `npm run build:demo -w frontend` builds `frontend/dist-demo/` with fake data computed in the browser.
 
-## Deploy na VPS Hostinger
+## Deploy on a Hostinger VPS
 
-O passo a passo completo está no guia de instalação. Resumo:
+The full walkthrough is in the installation guide. Summary:
 
-1. **DNS** (o domínio paradisemx.shop usa a Cloudflare): registro `A` `dashboard` → IP da VPS, com o proxy **desligado** (nuvem cinza, "DNS only").
-2. **Código na VPS**: `git clone https://github.com/alexandreTrino/TiendaNube_Collab_Dashboard.git /opt/collab-dashboard` (ou envie o .zip).
-3. **Configuração**: `cp .env.example .env` e preencha. Gere segredos com `openssl rand -hex 32` (`JWT_SECRET`, `POSTGRES_PASSWORD`, `INTERNAL_API_KEY`).
-4. **Subir**: no `.env`, tire o `#` de UMA linha da seção "Proxy HTTPS" e rode `docker compose up -d --build`.
-   - VPS com **Traefik** (n8n da Hostinger): `COMPOSE_FILE=docker-compose.yml:deploy/docker-compose.traefik.yml`, e copie para `TRAEFIK_NETWORK`, `TRAEFIK_CERTRESOLVER` e `TRAEFIK_ENTRYPOINT` os valores que o contêiner do n8n usa (os comandos para descobrir estão em `deploy/docker-compose.traefik.yml`).
-   - VPS **sem** proxy HTTPS: `COMPOSE_PROFILES=caddy` (Caddy emite o certificado sozinho; as portas 80/443 precisam estar livres).
-5. **Primeiro admin**:
-   `docker compose exec app node backend/dist/scripts/create-admin.js voce@paradisemx.shop "Seu Nome" 'SenhaForte123'`
-6. Abra `https://dashboard.paradisemx.shop` e entre.
+1. **DNS** (paradisemx.shop is on Cloudflare): an `A` record `dashboard` → the VPS IP, with the proxy **off** (grey cloud, "DNS only").
+2. **Code on the VPS**: `git clone https://github.com/alexandreTrino/TiendaNube_Collab_Dashboard.git /opt/collab-dashboard`.
+3. **Configuration**: `cp .env.example .env` and fill it in. Generate secrets with `openssl rand -hex 32` (`JWT_SECRET`, `POSTGRES_PASSWORD`, `INTERNAL_API_KEY`).
+4. **Start**: in `.env`, remove the `#` from ONE line in the "Proxy HTTPS" section and run `docker compose up -d --build`.
+   - VPS with **Traefik** (Hostinger's n8n template): `COMPOSE_FILE=docker-compose.yml:deploy/docker-compose.traefik.yml`, and copy into `TRAEFIK_NETWORK`, `TRAEFIK_CERTRESOLVER` and `TRAEFIK_ENTRYPOINT` the values the n8n container uses (the commands to find them are in `deploy/docker-compose.traefik.yml`).
+   - VPS **without** an HTTPS proxy: `COMPOSE_PROFILES=caddy` (Caddy issues the certificate itself; ports 80/443 must be free).
+5. **First admin**:
+   `docker compose exec app node backend/dist/scripts/create-admin.js you@paradisemx.shop "Your Name" 'StrongPassword123'`
+6. Open `https://dashboard.paradisemx.shop` and log in.
 
-## Conectar a Tienda Nube
+**Update to a new version:** `cd /opt/collab-dashboard && git pull && docker compose up -d --build`. Database migrations run on their own when the app starts.
 
-**Opção A (recomendada): aplicação a medida.** No admin da Tienda Nube, abra *Aplicaciones a medida › Crear aplicación a medida*, dê o nome "Paradise Collab Dashboard" e marque só leitura de **Productos** e **Pedidos/Órdenes**. Salve, clique no token, *Revelar* e copie (ele só aparece inteiro uma vez). Coloque `TN_STORE_ID` e `TN_ACCESS_TOKEN` no `.env` e rode `docker compose up -d`. A primeira sincronização começa sozinha em 15 segundos e traz o histórico desde `TN_BACKFILL_FROM`; depois roda a cada `SYNC_INTERVAL_MINUTES`. Nesta opção não use o botão *Registrar webhooks*.
+## Connect Tienda Nube
 
-**Opção B: app do Portal de Socios (tempo real).**
+**Option A (recommended): custom app.** In the Tienda Nube admin, open *Aplicaciones a medida › Crear aplicación a medida*, name it "Paradise Collab Dashboard" and grant read-only access to **Productos** and **Pedidos/Órdenes**. Save, click the token, *Revelar* and copy it (it is shown in full only once). Put `TN_STORE_ID` and `TN_ACCESS_TOKEN` in `.env` and run `docker compose up -d`. The first sync starts on its own after 15 seconds and loads history since `TN_BACKFILL_FROM`; after that it runs every `SYNC_INTERVAL_MINUTES`. This option has no webhooks: to see a change right away, use *Sincronizar ahora* in **Admin › Sincronización**.
 
-1. No **Portal de Socios da Tienda Nube** crie um app.
-   - Permissões: **Pedidos: leitura** e **Produtos: leitura**. Não precisa de clientes.
-   - URL de redirecionamento: `https://dashboard.paradisemx.shop/api/tiendanube/callback`
-2. Coloque `TN_CLIENT_ID` e `TN_CLIENT_SECRET` no `.env` (deixe `TN_STORE_ID` e `TN_ACCESS_TOKEN` vazios) e reinicie (`docker compose up -d`).
-3. No dashboard: **Admin › Sincronización › Conectar Tienda Nube** e autorize. O token fica salvo, os webhooks são registrados e começa a carga do histórico.
+**Option B: Partner Portal app (real time).**
 
-Depois, nas duas opções:
+1. In the **Tienda Nube Partner Portal**, create an app.
+   - Permissions: **Orders: read** and **Products: read**. Customer access is not needed.
+   - Redirect URL: `https://dashboard.paradisemx.shop/api/tiendanube/callback`
+2. Put `TN_CLIENT_ID` and `TN_CLIENT_SECRET` in `.env` (leave `TN_STORE_ID` and `TN_ACCESS_TOKEN` empty) and restart (`docker compose up -d`).
+3. In the dashboard: **Admin › Sincronización › Conectar Tienda Nube** and authorize. The token is saved, the webhooks are registered and the history load begins.
 
-1. Em **Admin › Marcas**, as marcas da Tienda Nube ainda não cadastradas aparecem como sugestão (ex.: "We Flow"). Crie, defina meta, comissão (e se a marca pode vê-la).
-2. Em **Admin › Usuarios**, crie o acesso do dono da marca. A senha temporária aparece uma vez; ele troca em *Perfil*.
+Then, with either option:
 
-> Para uma marca nova entrar no dashboard basta preencher o campo **Marca** dos produtos dela na Tienda Nube com o mesmo nome cadastrado aqui.
+1. In **Admin › Marcas**, Tienda Nube brands not yet set up appear as suggestions (e.g. "We Flow"). Create the brand and set its goal, commission (and whether the brand can see it) and who receives the weekly report. Each field has a help icon that explains what it is for.
+2. In **Admin › Usuarios**, create the brand owner's login. The temporary password is shown once; the owner changes it in *Perfil*.
 
-## Relatório semanal pelo n8n
+> To add a new brand to the dashboard, fill in the **Brand** field of its products in Tienda Nube with the same name you set up here.
 
-1. No n8n: *Import from file* → `n8n/relatorio-semanal.workflow.json`.
-2. No nó **Datos de la semana**, troque o valor do cabeçalho `X-Internal-Key` pelo `INTERNAL_API_KEY` do `.env` (versões novas do n8n bloqueiam `$env` por padrão). Se o domínio não for `dashboard.paradisemx.shop`, troque também a URL.
-3. No nó **Enviar correo**, escolha a credencial SMTP (ou troque por Gmail/Outlook) e o remetente.
-4. Ative. Toda segunda às 9h cada usuário ativo de cada marca recebe: venda da semana vs. anterior, pedidos, top produtos, meta e alertas de estoque.
+## Weekly report with n8n
 
-## Estrutura
+1. In n8n: *Import from file* → `n8n/relatorio-semanal.workflow.json`.
+2. In the **Datos de la semana** node, replace the `X-Internal-Key` header value with the `INTERNAL_API_KEY` from `.env` (recent n8n versions block `$env` by default). If your domain is not `dashboard.paradisemx.shop`, change the URL too.
+3. In the **Enviar correo** node, pick the SMTP credential (or switch to Gmail/Outlook). The sender must be the same address as the SMTP credential.
+4. Activate it. Every Monday at 9:00 each brand receives: the week's sales vs. the previous week, orders, top products, goal progress and stock alerts.
+
+Recipients: the emails in the **Reporte semanal** section of *Admin › Marcas* (they don't need dashboard access) and, if that option is checked, the brand's active users. Nobody gets it twice.
+
+## Structure
 
 ```
 backend/
-  src/config.ts                  variáveis de ambiente
-  src/db/migrations/*.sql        esquema do banco
-  src/tiendanube/client.ts       cliente da API (paginação, limite de taxa)
-  src/tiendanube/sanitize.ts     lista branca: remove dados pessoais
-  src/tiendanube/sync.ts         carga histórica, incremental, webhooks, agendador
-  src/services/metrics.ts        todas as métricas, sempre filtradas por marca
+  src/config.ts                  environment variables
+  src/db/migrations/*.sql        database schema
+  src/tiendanube/client.ts       API client (pagination, rate limit)
+  src/tiendanube/sanitize.ts     allowlist: strips personal data
+  src/tiendanube/sync.ts         history load, incremental sync, webhooks, scheduler
+  src/services/metrics.ts        all metrics, always filtered by brand
   src/routes/*.ts                auth, dashboard, admin, webhooks, OAuth, internal (n8n)
   src/scripts/                   create-admin, seed-demo, sync-now
-  test/                          testes (privacidade, firma de webhook, isolamento)
+  test/                          tests (privacy, webhook signature, isolation, report recipients)
 frontend/src/
   pages/                         Resumen, Productos, Ventas, Inventario, Perfil, admin/*
-  components/                    layout, filtros, gráficos
-  api/demo.ts                    backend simulado do protótipo
+  components/                    layout, filters, charts
+  api/demo.ts                    simulated backend for the prototype
 n8n/relatorio-semanal.workflow.json
-deploy/                          Caddyfile e override do Traefik
+deploy/                          Caddyfile and Traefik override
 ```
 
-## Próximos passos sugeridos
+## Suggested next steps
 
-- Validar a regra de descontos com alguns pedidos reais logo após a primeira carga (comparar com o painel da Tienda Nube).
-- Visitas e conversão por produto (a API pública não entrega page views; dá para trazer do GA4 ou das estatísticas da Tienda Nube).
-- Recuperação de senha por e-mail (hoje o admin restabelece).
-- Comparativo com a categoria (ex.: "sua marca representa X% da venda de corpo") sem expor números de outras marcas.
-- Backups diários do Postgres (`pg_dump` agendado no n8n ou cron).
+- Check the discount rule against a few real orders right after the first load (compare with the Tienda Nube admin).
+- Visits and conversion per product (the public API doesn't provide page views; they could come from GA4 or Tienda Nube statistics).
+- Password recovery by email (today the admin resets it).
+- Comparison with the category (e.g. "your brand is X% of body care sales") without exposing other brands' numbers.
+- Daily Postgres backups (`pg_dump` scheduled in n8n or cron).
