@@ -1,16 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Boxes, Building2, LogOut, Menu, Package, ReceiptText, RefreshCw, UserRound, Users, X } from 'lucide-react';
+import { BarChart3, Boxes, Building2, HeartHandshake, LogOut, Menu, Package, ReceiptText, RefreshCw, UserRound, Users, X } from 'lucide-react';
 import { get, IS_DEMO } from '../api/client';
 import type { AdminBrand } from '../api/types';
-import { useFilters, useSession } from '../lib/session';
+import { useCustomerAccess, useFilters, useSession } from '../lib/session';
 import { FiltersBar } from './FiltersBar';
 
 const NAV = [
   { to: '/', label: 'Resumen', icon: BarChart3, end: true },
   { to: '/productos', label: 'Productos', icon: Package },
   { to: '/ventas', label: 'Ventas', icon: ReceiptText },
+  { to: '/clientes', label: 'Clientes', icon: HeartHandshake },
   { to: '/inventario', label: 'Inventario', icon: Boxes },
   { to: '/perfil', label: 'Perfil', icon: UserRound },
 ];
@@ -63,8 +64,11 @@ export function Layout() {
   const { me, logout } = useSession();
   const [open, setOpen] = useState(false);
   const loc = useLocation();
-  const isAdmin = me?.user.role === 'admin';
-  const showFilters = !loc.pathname.startsWith('/admin') && loc.pathname !== '/perfil' && loc.pathname !== '/inventario';
+  const access = useCustomerAccess();
+  const isAdmin = access.isAdmin;
+  const nav = NAV.filter((n) => n.to !== '/clientes' || access.panel || isAdmin);
+  // La ficha de un cliente muestra todo su historial: no depende del período.
+  const showFilters = !/^\/(admin|perfil|inventario|clientes\/)/.test(loc.pathname);
   const close = () => setOpen(false);
   const brandName = me?.brand?.name;
 
@@ -82,7 +86,7 @@ export function Layout() {
       )}
       <BrandSwitcher />
       <nav className="space-y-1" aria-label="Principal">
-        {NAV.map((n) => <NavItem key={n.to} {...n} onClick={close} />)}
+        {nav.map((n) => <NavItem key={n.to} {...n} onClick={close} />)}
       </nav>
       {isAdmin && (
         <nav className="space-y-1" aria-label="Administración">
@@ -125,7 +129,10 @@ export function Layout() {
           <Outlet />
         </main>
         <footer className="mx-auto w-full max-w-[1240px] px-4 pb-6 text-[12px] text-muted sm:px-6">
-          Datos de la tienda Paradise MX en Tienda Nube. Por privacidad, aquí no se muestran datos de los clientes finales.
+          Datos de la tienda Paradise MX en Tienda Nube.{' '}
+          {access.contact
+            ? 'Los datos personales de los clientes son confidenciales: úsalos solo para atenderlos y no los compartas.'
+            : 'Por privacidad, aquí no se muestran datos personales de los clientes.'}
         </footer>
       </div>
     </div>

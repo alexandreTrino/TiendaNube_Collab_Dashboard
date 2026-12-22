@@ -3,6 +3,7 @@ import { CalendarDays, Filter, MapPin } from 'lucide-react';
 import { get } from '../api/client';
 import { PRESETS, useFilters, type Preset, type StatusFilter } from '../lib/session';
 import { shortDate } from '../lib/format';
+import { useLocation } from 'react-router-dom';
 
 const STATUS: { id: StatusFilter; label: string }[] = [
   { id: 'confirmed', label: 'Ventas pagadas' },
@@ -15,6 +16,8 @@ const sel = 'min-h-[40px] rounded-lg border border-line bg-surface pl-8 pr-2 tex
 
 export function FiltersBar() {
   const { f, set, params } = useFilters();
+  // En Clientes solo cuentan los pedidos pagados, así que el estado del pedido no aplica.
+  const showStatus = !useLocation().pathname.startsWith('/clientes');
   const provinces = useQuery({
     queryKey: ['provinces', params.brandId],
     queryFn: () => get<string[]>('/dashboard/provinces', { brandId: params.brandId }),
@@ -45,12 +48,12 @@ export function FiltersBar() {
       ) : (
         <span className="hidden shrink-0 text-[13px] text-muted sm:inline">{shortDate(f.from, true)} – {shortDate(f.to, true)}</span>
       )}
-      <div className="relative shrink-0 snap-start">
+      {showStatus && <div className="relative shrink-0 snap-start">
         <Filter size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
         <select aria-label="Estado de los pedidos" value={f.status} onChange={(e) => set({ status: e.target.value as StatusFilter })} className={sel}>
           {STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
         </select>
-      </div>
+      </div>}
       <div className="relative shrink-0 snap-start">
         <MapPin size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
         <select aria-label="Estado de envío" value={f.province} onChange={(e) => set({ province: e.target.value })} className={`${sel} max-w-[190px]`}>

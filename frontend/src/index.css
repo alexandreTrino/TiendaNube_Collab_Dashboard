@@ -15,6 +15,7 @@
   --leaf: #b9f0c8;
   --accent: light-dark(#e8613c, #ff8a65); /* papaya */
   --series-1: light-dark(#1d7a57, #3fbf8a);
+  --series-2: #5b8def;            /* segunda serie: distinguible del verde también con daltonismo */
   --series-prev: light-dark(#a3b0a9, #5e6f66);
   --up: light-dark(#0b6b2c, #5fd18a);
   --down: light-dark(#b3261e, #ff8a80);

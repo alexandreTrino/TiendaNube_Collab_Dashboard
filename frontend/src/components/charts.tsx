@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { HeatCell, Point, Series } from '../api/types';
-import { money, moneyCompact, monthLabel, num, shortDate } from '../lib/format';
+import { Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import type { CustomersOverview, HeatCell, Point, Series } from '../api/types';
+import { money, moneyCompact, monthLabel, num, pct, shortDate } from '../lib/format';
 
 type Metric = 'revenue' | 'units' | 'orders';
 const METRIC_LABEL: Record<Metric, string> = { revenue: 'Venta neta', units: 'Unidades', orders: 'Pedidos' };
@@ -67,6 +67,75 @@ export function TrendChart({ data, height = 280, showToggle = true }: { data: Se
           </ComposedChart>
         </ResponsiveContainer>
       </div>
+    </div>
+  );
+}
+
+/** Clientes nuevos (abajo) y que regresaron (arriba) por día, semana o mes. */
+export function CustomersChart({ data, height = 280 }: { data: CustomersOverview['series']; height?: number }) {
+  const rows = data.points.map((p) => ({ ...p, label: periodLabel(p.period, data.granularity) }));
+  return (
+    <div>
+      <div className="mb-2 flex items-center gap-4 text-[13px] text-muted">
+        <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-[3px] bg-series" /> Nuevos</span>
+        <span className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-[3px] bg-[var(--series-2)]" /> Regresaron</span>
+      </div>
+      <div style={{ height }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="25%">
+            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: 'var(--line)' }} tick={{ fill: 'var(--muted)', fontSize: 12 }} minTickGap={24} />
+            <YAxis tickLine={false} axisLine={false} width={32} tick={{ fill: 'var(--muted)', fontSize: 12 }} allowDecimals={false} />
+            <Tooltip
+              cursor={{ fill: 'var(--muted)', fillOpacity: 0.1 }}
+              content={({ active, payload }) => {
+                if (!active || !payload?.length) return null;
+                const r: any = payload[0].payload;
+                return (
+                  <div className="rounded-lg border border-line bg-surface px-3 py-2 text-[13px] shadow-lg">
+                    <div className="font-medium">{r.label}</div>
+                    <div className="mt-1 flex items-center gap-2"><i className="inline-block h-[3px] w-3 rounded bg-series" /> <b>{num(r.newCustomers)}</b> <span className="text-muted">nuevos</span></div>
+                    <div className="flex items-center gap-2"><i className="inline-block h-[3px] w-3 rounded bg-[var(--series-2)]" /> <b>{num(r.returning)}</b> <span className="text-muted">regresaron</span></div>
+                  </div>
+                );
+              }}
+            />
+            <Bar dataKey="newCustomers" stackId="c" fill="var(--series-1)" stroke="var(--surface)" strokeWidth={1} maxBarSize={24} isAnimationActive={false} />
+            <Bar dataKey="returning" stackId="c" fill="var(--series-2)" stroke="var(--surface)" strokeWidth={1} maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
+/** Retención por mes de la primera compra: cada celda dice qué parte volvió a comprar N meses después. */
+export function CohortTable({ rows }: { rows: CustomersOverview['cohorts'] }) {
+  const max = Math.max(...rows.flatMap((r) => r.retention.map((v) => v ?? 0)), 0.01);
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[520px] border-separate border-spacing-[3px] text-[13px]">
+        <thead>
+          <tr className="text-left text-[12px] text-muted">
+            <th className="font-medium">Primera compra</th><th className="pr-2 text-right font-medium">Clientes</th>
+            {rows[0]?.retention.map((_, i) => <th key={i} className="text-center font-medium">{i + 1} {i ? 'meses' : 'mes'} después</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.month}>
+              <th scope="row" className="py-1 text-left font-medium">{monthLabel(r.month)}</th>
+              <td className="tnum pr-2 text-right">{num(r.customers)}</td>
+              {r.retention.map((v, i) => (
+                <td key={i} className="tnum h-8 rounded-[4px] text-center" title={v === null ? undefined : `${Math.round(v * r.customers)} de ${r.customers} clientes`}
+                  style={v === null ? undefined : { background: `color-mix(in srgb, var(--series-1) ${Math.round((v / max) * 45)}%, var(--surface-2))` }}>
+                  {v === null ? '' : pct(v)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -158,7 +227,7 @@ export function SegmentedBar({ parts }: { parts: { label: string; value: number;
           <div key={p.label} style={{ width: `${(p.value / total) * 100}%`, background: p.color }} title={`${p.label}: ${p.display}`} />
         ))}
       </div>
-      <ul className="mt-3 grid gap-2 text-[13px] sm:grid-cols-3">
+      <ul className={`mt-3 grid gap-x-6 gap-y-2 text-[13px] ${parts.length > 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
         {parts.map((p) => (
           <li key={p.label} className="flex items-center gap-2">
             <i className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: p.color }} />

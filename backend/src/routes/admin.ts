@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { query } from '../db/pool.js';
 import { audit, hashPassword, passwordProblems } from '../auth/session.js';
 import { getClient } from '../tiendanube/client.js';
-import { getState, reattributeBrands, registerWebhooks, runSync } from '../tiendanube/sync.js';
+import { contactPermissionsChanged, getState, reattributeBrands, registerWebhooks, runSync } from '../tiendanube/sync.js';
+import { CONFIRMED } from '../services/metrics.js';
 import { config } from '../config.js';
 
 export const adminRouter = Router();
@@ -27,13 +28,22 @@ const brandSchema = z.object({
   reportEmails: z.array(z.string().trim().toLowerCase().email().max(200)).max(30)
     .transform((list) => [...new Set(list)]).optional(),
   reportToUsers: z.boolean().optional(),
+  // Permisos sobre clientes: apagados mientras un admin no los active.
+  customersPanel: z.boolean().optional(),
+  customersContact: z.boolean().optional(),
 });
+
+/** Aplica un cambio en el permiso de datos de contacto: borra lo que ya no se puede ver o carga lo que falta. */
+async function applyContactPermission() {
+  if (await contactPermissionsChanged()) runSync('incremental').catch(() => {});
+}
 
 const brandOut = (b: any) => ({
   id: b.id, name: b.name, slug: b.slug, tnBrandName: b.tn_brand_name, logoUrl: b.logo_url, description: b.description,
   contactName: b.contact_name, contactEmail: b.contact_email, commissionRate: b.commission_rate, showPayout: b.show_payout,
   monthlyGoal: b.monthly_goal, lowStockThreshold: b.low_stock_threshold, active: b.active,
   reportEmails: b.report_emails ?? [], reportToUsers: b.report_to_users ?? true,
+  customersPanel: b.customers_panel, customersContact: b.customers_contact,
   products: b.products ?? undefined, users: b.users ?? undefined, reportRecipients: b.report_recipients ?? undefined,
 });
 
@@ -63,13 +73,16 @@ adminRouter.post('/brands', async (req, res) => {
   const b = brandSchema.parse(req.body);
   const { rows } = await query(
     `INSERT INTO brands (name, slug, tn_brand_name, logo_url, description, contact_name, contact_email, commission_rate,
-                         show_payout, monthly_goal, low_stock_threshold, active, report_emails, report_to_users)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
+                         show_payout, monthly_goal, low_stock_threshold, active, report_emails, report_to_users,
+                         customers_panel, customers_contact)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
     [b.name, slugify(b.name), b.tnBrandName, b.logoUrl ?? null, b.description ?? null, b.contactName ?? null,
       b.contactEmail ?? null, b.commissionRate ?? null, b.showPayout ?? false, b.monthlyGoal ?? null,
-      b.lowStockThreshold ?? 5, b.active ?? true, b.reportEmails ?? [], b.reportToUsers ?? true],
+      b.lowStockThreshold ?? 5, b.active ?? true, b.reportEmails ?? [], b.reportToUsers ?? true,
+      b.customersPanel ?? false, b.customersContact ?? false],
   );
   await reattributeBrands();
+  if (b.customersContact) await applyContactPermission();
   await audit(req.user!.id, 'brand_created', { id: rows[0].id }, req.ip);
   res.status(201).json(brandOut(rows[0]));
 });
@@ -80,6 +93,7 @@ adminRouter.patch('/brands/:id', async (req, res) => {
     name: 'name', tnBrandName: 'tn_brand_name', logoUrl: 'logo_url', description: 'description', contactName: 'contact_name',
     contactEmail: 'contact_email', commissionRate: 'commission_rate', showPayout: 'show_payout', monthlyGoal: 'monthly_goal',
     lowStockThreshold: 'low_stock_threshold', active: 'active', reportEmails: 'report_emails', reportToUsers: 'report_to_users',
+    customersPanel: 'customers_panel', customersContact: 'customers_contact',
   };
   const sets: string[] = [];
   const params: unknown[] = [Number(req.params.id)];
@@ -93,7 +107,10 @@ adminRouter.patch('/brands/:id', async (req, res) => {
   const { rows } = await query(`UPDATE brands SET ${sets.join(', ')}, updated_at = now() WHERE id = $1 RETURNING *`, params);
   if (!rows[0]) return res.status(404).json({ error: 'Marca no encontrada' });
   if ('tnBrandName' in b) await reattributeBrands();
-  await audit(req.user!.id, 'brand_updated', { id: rows[0].id, fields: Object.keys(b) }, req.ip);
+  if ('customersContact' in b) await applyContactPermission();
+  await audit(req.user!.id, 'brand_updated', {
+    id: rows[0].id, fields: Object.keys(b), customersPanel: b.customersPanel, customersContact: b.customersContact,
+  }, req.ip);
   res.json(brandOut(rows[0]));
 });
 
@@ -175,19 +192,24 @@ adminRouter.post('/users/:id/reset-password', async (req, res) => {
 
 adminRouter.get('/sync/status', async (_req, res) => {
   const client = await getClient();
-  const [lastRun, orders, products, counts, webhooks] = await Promise.all([
+  const [lastRun, orders, products, counts, webhooks, customers, reload] = await Promise.all([
     getState('last_run'), getState('orders'), getState('products'),
     query(`SELECT (SELECT COUNT(*)::int FROM orders) AS orders, (SELECT COUNT(*)::int FROM products WHERE NOT deleted) AS products,
                   (SELECT MAX(created_at) FROM orders) AS last_order`),
     query(`SELECT COUNT(*) FILTER (WHERE processed_at IS NULL)::int AS pending,
                   COUNT(*) FILTER (WHERE received_at > now() - interval '24 hours')::int AS last24h,
                   MAX(received_at) AS last_received FROM webhook_events`),
+    query(`SELECT COUNT(*)::int AS paid, COUNT(o.customer_key)::int AS identified,
+                  COUNT(DISTINCT o.customer_key)::int AS customers, (SELECT COUNT(*)::int FROM customers) AS contacts
+             FROM orders o WHERE ${CONFIRMED}`),
+    getState('contacts_reload'),
   ]);
   res.json({
     connected: Boolean(client),
     lastRun, orders, products,
     counts: counts.rows[0],
     webhooks: webhooks.rows[0],
+    customers: { ...customers.rows[0], loading: Boolean(reload) },
     // Con el token de una aplicación a medida no hay webhooks: su firma requiere TN_CLIENT_SECRET.
     webhooksEnabled: Boolean(config.tn.clientSecret),
     syncIntervalMinutes: Math.max(config.syncIntervalMinutes, 5),

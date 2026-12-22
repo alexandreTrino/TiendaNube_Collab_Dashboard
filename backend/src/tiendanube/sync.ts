@@ -2,6 +2,8 @@ import type pg from 'pg';
 import { config } from '../config.js';
 import { pool, query, tx } from '../db/pool.js';
 import { getClient, TnClient } from './client.js';
+import { keyFingerprint, orderCustomer, type OrderCustomer } from './customer.js';
+import { CONFIRMED } from '../services/metrics.js';
 import {
   PRODUCT_FIELDS, sanitizeOrder, sanitizeProduct,
   type OrderItemRow, type OrderRow, type ProductRow, type VariantRow,
@@ -57,10 +59,12 @@ export async function reattributeBrands(db: pg.PoolClient | pg.Pool = pool) {
       WHERE p.brand_id IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM brands b WHERE b.id = p.brand_id AND lower(b.tn_brand_name) = lower(p.brand_raw))`,
   );
-  await db.query(
+  const { rowCount } = await db.query(
     `UPDATE order_items oi SET brand_id = p.brand_id
        FROM products p WHERE p.id = oi.product_id AND oi.brand_id IS DISTINCT FROM p.brand_id`,
   );
+  // Si cambió de quién es una venta, también puede cambiar quién tiene permiso de ver a esos clientes.
+  if (rowCount) await contactPermissionsChanged();
 }
 
 export async function syncProducts(client: TnClient) {
@@ -91,21 +95,47 @@ export async function syncProductById(client: TnClient, id: number) {
   );
 }
 
+// ---------- Datos de contacto de clientes ----------
+
+/** Pedido `o` pagado, con al menos un producto de una marca que puede ver los datos de sus clientes. */
+const CONTACT_ALLOWED = `EXISTS (SELECT 1 FROM order_items oi JOIN brands b ON b.id = oi.brand_id
+                                  WHERE oi.order_id = o.id AND b.customers_contact) AND ${CONFIRMED}`;
+
+/** Borra los datos de contacto que ninguna marca tiene permiso de ver. */
+export async function purgeContacts() {
+  const { rowCount } = await query(
+    `DELETE FROM customers c WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.customer_key = c.key AND ${CONTACT_ALLOWED})`,
+  );
+  if (rowCount) log(`datos de contacto borrados (sin permiso vigente): ${rowCount}`);
+}
+
+/** Tras cambiar permisos o marcas: borra lo que sobra y, si faltan datos, pide releer el histórico en la próxima corrida. */
+export async function contactPermissionsChanged() {
+  await purgeContacts();
+  const { rows } = await query(
+    `SELECT EXISTS (SELECT 1 FROM orders o WHERE ${CONTACT_ALLOWED} AND o.customer_key IS NOT NULL
+                       AND NOT EXISTS (SELECT 1 FROM customers c WHERE c.key = o.customer_key)) AS missing`,
+  );
+  if (rows[0].missing) await setState('contacts_reload', { requestedAt: new Date().toISOString() });
+  return rows[0].missing as boolean;
+}
+
 // ---------- Pedidos ----------
 
-export async function upsertOrder(db: pg.PoolClient, order: OrderRow, items: OrderItemRow[]) {
+export async function upsertOrder(db: pg.PoolClient, order: OrderRow, items: OrderItemRow[], customer: OrderCustomer | null = null) {
   await db.query(
     `INSERT INTO orders (id, number, status, payment_status, currency, created_at, paid_at, cancelled_at, subtotal,
-        discount_total, shipping_customer, total, shipping_province, shipping_city, storefront, coupon_codes, tn_updated_at, synced_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17, now())
+        discount_total, shipping_customer, total, shipping_province, shipping_city, storefront, coupon_codes, tn_updated_at, customer_key, synced_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, now())
      ON CONFLICT (id) DO UPDATE SET number = EXCLUDED.number, status = EXCLUDED.status, payment_status = EXCLUDED.payment_status,
        currency = EXCLUDED.currency, created_at = EXCLUDED.created_at, paid_at = EXCLUDED.paid_at, cancelled_at = EXCLUDED.cancelled_at,
        subtotal = EXCLUDED.subtotal, discount_total = EXCLUDED.discount_total, shipping_customer = EXCLUDED.shipping_customer,
        total = EXCLUDED.total, shipping_province = EXCLUDED.shipping_province, shipping_city = EXCLUDED.shipping_city,
-       storefront = EXCLUDED.storefront, coupon_codes = EXCLUDED.coupon_codes, tn_updated_at = EXCLUDED.tn_updated_at, synced_at = now()`,
+       storefront = EXCLUDED.storefront, coupon_codes = EXCLUDED.coupon_codes, tn_updated_at = EXCLUDED.tn_updated_at,
+       customer_key = EXCLUDED.customer_key, synced_at = now()`,
     [order.id, order.number, order.status, order.payment_status, order.currency, order.created_at, order.paid_at,
       order.cancelled_at, order.subtotal, order.discount_total, order.shipping_customer, order.total,
-      order.shipping_province, order.shipping_city, order.storefront, order.coupon_codes, order.tn_updated_at],
+      order.shipping_province, order.shipping_city, order.storefront, order.coupon_codes, order.tn_updated_at, customer?.key ?? null],
   );
   // Un pedido editado puede cambiar sus líneas: se reemplazan todas.
   await db.query('DELETE FROM order_items WHERE order_id = $1', [order.id]);
@@ -119,11 +149,23 @@ export async function upsertOrder(db: pg.PoolClient, order: OrderRow, items: Ord
       [i.id, i.order_id, i.product_id, i.variant_id, i.name, i.variant_label, i.sku, i.unit_price, i.quantity, i.gross, i.discount, i.net],
     );
   }
+  if (customer) {
+    // El permiso se comprueba en la misma transacción: sin una marca autorizada no se escribe nada.
+    const { name, email, phone, acceptsMarketing } = customer.contact;
+    await db.query(
+      `INSERT INTO customers (key, name, email, phone, accepts_marketing, updated_at)
+       SELECT $2, $3, $4, $5, $6, now() FROM orders o WHERE o.id = $1 AND ${CONTACT_ALLOWED}
+       ON CONFLICT (key) DO UPDATE SET name = COALESCE(EXCLUDED.name, customers.name), email = COALESCE(EXCLUDED.email, customers.email),
+         phone = COALESCE(EXCLUDED.phone, customers.phone), accepts_marketing = COALESCE(EXCLUDED.accepts_marketing, customers.accepts_marketing),
+         updated_at = now()`,
+      [order.id, customer.key, name, email, phone, acceptsMarketing],
+    );
+  }
 }
 
 export async function saveRawOrder(raw: any) {
   const { order, items } = sanitizeOrder(raw);
-  await tx((db) => upsertOrder(db, order, items));
+  await tx((db) => upsertOrder(db, order, items, orderCustomer(raw)));
   return order;
 }
 
@@ -148,14 +190,15 @@ export async function backfillOrders(client: TnClient, from = config.tn.backfill
     if (n) log(`pedidos ${cursor.toISOString().slice(0, 7)}: ${n}`);
     cursor = next;
   }
-  await setState('orders', { lastSyncAt: now.toISOString(), backfillDone: true, backfillFrom: from });
+  await setState('orders', { lastSyncAt: now.toISOString(), backfillDone: true, backfillFrom: from, customerKeys: keyFingerprint() });
   return total;
 }
 
 /** Sincronización incremental: pedidos actualizados desde la última corrida (con 10 min de margen). */
 export async function incrementalOrders(client: TnClient) {
-  const state = await getState<{ lastSyncAt: string; backfillDone?: boolean }>('orders');
-  if (!state?.backfillDone) return backfillOrders(client);
+  const state = await getState<{ lastSyncAt: string; backfillDone?: boolean; customerKeys?: string }>('orders');
+  // También se relee todo si los pedidos se cargaron antes de existir el panel de clientes (o si cambió JWT_SECRET).
+  if (!state?.backfillDone || state.customerKeys !== keyFingerprint()) return backfillOrders(client);
   const since = new Date(new Date(state.lastSyncAt).getTime() - 10 * 60 * 1000);
   const startedAt = new Date();
   const n = await pullOrders(client, { updated_at_min: since.toISOString() });
@@ -177,13 +220,21 @@ export async function runSync(mode: 'incremental' | 'full' = 'incremental') {
   const client = await getClient();
   if (!client) return { skipped: true, reason: 'Tienda Nube no está conectada' };
   running = true;
+  let again = false;
   // Bloqueo en Postgres para que dos instancias no sincronicen a la vez.
   const lock = await pool.connect();
   try {
     const { rows } = await lock.query('SELECT pg_try_advisory_lock(724001) AS ok');
     if (!rows[0].ok) return { skipped: true, reason: 'otra sincronización en curso' };
     const products = await syncProducts(client);
-    const orders = mode === 'full' ? await backfillOrders(client) : await incrementalOrders(client);
+    const reload = await getState<{ requestedAt: string }>('contacts_reload');
+    const orders = mode === 'full' || reload ? await backfillOrders(client) : await incrementalOrders(client);
+    await purgeContacts();
+    if (reload) {
+      await query(`DELETE FROM sync_state WHERE key = 'contacts_reload' AND value->>'requestedAt' = $1`, [reload.requestedAt]);
+    }
+    // Si alguien cambió un permiso durante la corrida, se atiende enseguida en otra.
+    again = Boolean(await getState('contacts_reload'));
     await setState('last_run', { at: new Date().toISOString(), mode, products, orders, error: null });
     return { products, orders };
   } catch (e: any) {
@@ -194,6 +245,7 @@ export async function runSync(mode: 'incremental' | 'full' = 'incremental') {
     await lock.query('SELECT pg_advisory_unlock(724001)').catch(() => {});
     lock.release();
     running = false;
+    if (again) setImmediate(() => runSync().catch(() => {}));
   }
 }
 

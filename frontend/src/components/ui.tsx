@@ -34,6 +34,20 @@ export function Delta({ value, goodWhenUp = true, label = 'vs. período anterior
   );
 }
 
+/** Tarjeta de indicador. `note` reemplaza la comparación cuando el dato no depende del período. */
+export function Kpi({ label, value, d = null, goodWhenUp = true, spark, note }: { label: string; value: string; d?: number | null; goodWhenUp?: boolean; spark?: ReactNode; note?: string }) {
+  return (
+    <div className="card flex flex-col justify-between gap-2 p-4">
+      <div className="text-[13px] text-muted">{label}</div>
+      <div className="flex items-end justify-between gap-2">
+        <div className="font-display text-[26px] font-semibold leading-none">{value}</div>
+        {spark}
+      </div>
+      {note ? <span className="text-[13px] text-muted">{note}</span> : <Delta value={d} goodWhenUp={goodWhenUp} label="" />}
+    </div>
+  );
+}
+
 export function Spinner({ label = 'Cargando…' }: { label?: string }) {
   return (
     <div className="flex items-center justify-center gap-2 py-10 text-muted" role="status">

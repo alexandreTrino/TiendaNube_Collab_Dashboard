@@ -3,6 +3,7 @@
  * calculada en el navegador sobre datos de DEMOSTRACIÓN (no son ventas reales).
  */
 import { generateDemoData, type DemoOrder } from '../../../backend/src/scripts/demo-data';
+import * as core from '../../../backend/src/services/customers-core';
 import { ApiError } from './errors';
 import type { AdminBrand, AdminUser } from './types';
 
@@ -14,9 +15,9 @@ const today = localIso(new Date().toISOString()).slice(0, 10);
 
 const brands: AdminBrand[] = [
   { id: 1, name: 'We Flow', slug: 'we-flow', tnBrandName: 'We Flow', logoUrl: null, description: 'Herramientas y aceites para el cuidado corporal y el drenaje linfático.',
-    contactName: 'Equipo We Flow', contactEmail: 'hola@weflow.example', commissionRate: 0.35, showPayout: true, monthlyGoal: 150000, lowStockThreshold: 5, active: true, reportEmails: ['ceo@weflow.example'], reportToUsers: true, reportRecipients: 2 },
+    contactName: 'Equipo We Flow', contactEmail: 'hola@weflow.example', commissionRate: 0.35, showPayout: true, monthlyGoal: 150000, lowStockThreshold: 5, active: true, reportEmails: ['ceo@weflow.example'], reportToUsers: true, reportRecipients: 2, customersPanel: true, customersContact: true },
   { id: 2, name: 'Paradise', slug: 'paradise', tnBrandName: 'Paradise', logoUrl: null, description: 'Marca propia de Paradise MX.',
-    contactName: 'Paradise MX', contactEmail: 'hola@paradisemx.example', commissionRate: null, showPayout: false, monthlyGoal: 80000, lowStockThreshold: 10, active: true, reportEmails: [], reportToUsers: true, reportRecipients: 0 },
+    contactName: 'Paradise MX', contactEmail: 'hola@paradisemx.example', commissionRate: null, showPayout: false, monthlyGoal: 80000, lowStockThreshold: 10, active: true, reportEmails: [], reportToUsers: true, reportRecipients: 0, customersPanel: false, customersContact: false },
 ];
 const users: AdminUser[] = [
   { id: 1, email: 'admin@paradise.demo', name: 'Admin Paradise', role: 'admin', brandId: null, brandName: null, active: true, mustChangePassword: false, lastLoginAt: new Date().toISOString(), createdAt: '2026-11-01T12:00:00Z' },
@@ -138,17 +139,58 @@ function stock(b: number) {
   }));
   return { threshold: brand.lowStockThreshold, rows: list };
 }
+const customerOf = (b: number, o: DemoOrder) => {
+  const c = buyers.get(o.customerId);
+  return c && brands.find((x) => x.id === b)!.customersContact && statusOk(o, 'confirmed') ? { name: c.name, email: c.email, phone: c.phone } : null;
+};
 function sales(b: number, f: F, page: number, pageSize: number) {
   const byOrder = new Map<number, Row[]>();
   for (const r of select(b, f)) byOrder.set(r.o.id, [...(byOrder.get(r.o.id) ?? []), r]);
   const all = [...byOrder.values()].sort((a, c) => c[0].o.createdAt.localeCompare(a[0].o.createdAt));
   return { page, pageSize, total: all.length, rows: all.slice((page - 1) * pageSize, page * pageSize).map((rs) => {
     const o = rs[0].o;
-    return { orderNumber: o.number, date: o.createdAt, status: o.status, paymentStatus: o.paymentStatus, province: o.province, city: o.city, coupons: o.coupons,
+    return { orderNumber: o.number, date: o.createdAt, status: o.status, paymentStatus: o.paymentStatus, province: o.province, city: o.city, coupons: o.coupons, customer: customerOf(b, o),
       items: rs.map((r) => ({ productId: r.productId, name: r.name, variant: r.variant, sku: r.sku, quantity: r.quantity, unitPrice: r.unitPrice, discount: r.discount, net: r.net })),
       units: rs.reduce((s, r) => s + r.quantity, 0), gross: rs.reduce((s, r) => s + r.gross, 0), discount: rs.reduce((s, r) => s + r.discount, 0), net: rs.reduce((s, r) => s + r.net, 0) };
   }) };
 }
+// ---------- Clientes ----------
+
+const buyers = new Map(data.customers.map((c) => [c.id, c]));
+/** Código por marca, como en el backend (aquí basta un hash sencillo: los clientes son inventados). */
+const codeOf = (b: number, id: number) => {
+  let h = 2166136261;
+  for (const ch of `${b}:${id}:demo`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return ((h >>> 0).toString(16).padStart(8, '0') + (id % 256).toString(16).padStart(2, '0')).toUpperCase();
+};
+const paid = rows.filter((r) => statusOk(r.o, 'confirmed'));
+const brandCustomers = (b: number) => core.buildCustomers(paid.filter((r) => r.brandId === b).map((r) => ({
+  customer: codeOf(b, r.o.customerId), orderId: r.o.id, orderNumber: r.o.number, at: r.o.createdAt, date: r.local.slice(0, 10), productId: r.productId,
+  product: r.name, variant: r.variant, quantity: r.quantity, net: r.net, province: r.o.province, city: r.o.city })));
+const storeFirst = (b: number) => {
+  const m = new Map<string, string>();
+  for (const r of paid) { const k = codeOf(b, r.o.customerId); const d = r.local.slice(0, 10); if (d < (m.get(k) ?? '9')) m.set(k, d); }
+  return m;
+};
+const contactsOf = (b: number) => (brands.find((x) => x.id === b)!.customersContact
+  ? new Map(data.customers.map((c) => [codeOf(b, c.id), { name: c.name, email: c.email, phone: c.phone, acceptsMarketing: c.acceptsMarketing }])) : null);
+function customersRoute(b: number, f: F, p: P, sub: string) {
+  if (session!.role !== 'admin' && !brands.find((x) => x.id === b)!.customersPanel) throw new ApiError(403, 'El panel de clientes no está activado para tu marca. Pídelo a tu contacto en Paradise.');
+  const all = brandCustomers(b); const contacts = contactsOf(b);
+  if (sub === '/customers/overview') {
+    const orders = new Set(paid.filter((r) => r.brandId === b).map((r) => r.o.id)).size;
+    return { ...core.customersOverview(all, f, prevPeriod(f.from, f.to), storeFirst(b), today, p.granularity || undefined), coverage: { orders, identified: orders } };
+  }
+  if (sub === '/customers') {
+    const page = Number(p.page) || 1; const size = Number(p.pageSize) || 25;
+    const list = core.listCustomers(all, f, { scope: p.scope || 'period', kind: p.kind || 'all', segment: p.segment || undefined, due: p.due === '1', q: p.q, sort: p.sort || 'recent' }, today, contacts);
+    return { page, pageSize: size, total: list.length, contact: contacts !== null, rows: list.slice((page - 1) * size, page * size) };
+  }
+  const code = sub.split('/')[2]; const d = core.customerDetail(all, code, today, contacts?.get(code) ?? null);
+  if (!d) throw new ApiError(404, 'Cliente no encontrado');
+  return { ...d, contactAllowed: contacts !== null };
+}
+
 const money = (n: number) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(n);
 const DOW = ['', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 function insights(b: number, f: F) {
@@ -195,7 +237,7 @@ function route(method: string, path: string, p: P, body: any): unknown {
   if (path === '/auth/me' && method === 'GET') {
     const b = session.brandId ? brands.find((x) => x.id === session!.brandId)! : null;
     return { user: { id: session.id, email: session.email, name: session.name, role: session.role, brandId: session.brandId, mustChangePassword: false },
-      brand: b ? { id: b.id, name: b.name, slug: b.slug, logoUrl: b.logoUrl } : null };
+      brand: b ? { id: b.id, name: b.name, slug: b.slug, logoUrl: b.logoUrl, customersPanel: b.customersPanel, customersContact: b.customersContact } : null };
   }
   if (path === '/auth/me') { session.name = body.name; return { ok: true }; }
   if (path === '/auth/me/password') {
@@ -240,6 +282,7 @@ function route(method: string, path: string, p: P, body: any): unknown {
         coPurchase: [...co.entries()].map(([pid, s]) => ({ id: pid, name: data.products.find((x) => x.id === pid)!.name, orders: s.size })).sort((a, c) => c.orders - a.orders).slice(0, 5),
         stock: { total: st, unitsLast30: last30, velocityPerDay: vel, daysOfStock: st !== null && vel > 0 ? st / vel : null } };
     }
+    if (sub.startsWith('/customers')) return customersRoute(b, f, p, sub);
     if (sub === '/geo') return geo(b, f);
     if (sub === '/heatmap') return heatmap(b, f);
     if (sub === '/sales') return sales(b, f, Number(p.page) || 1, Number(p.pageSize) || 25);
@@ -263,7 +306,9 @@ function route(method: string, path: string, p: P, body: any): unknown {
     if (path.endsWith('/reset-password')) return { temporaryPassword: 'Demo-' + Math.random().toString(36).slice(2, 8) + '7a' };
     if (path.startsWith('/admin/users/')) { const u = users.find((x) => x.id === Number(path.split('/')[3]))!; Object.assign(u, body); return u; }
     if (path === '/admin/sync/status') return { connected: true, lastRun: { at: new Date(Date.now() - 4 * 60000).toISOString(), mode: 'incremental', products: data.products.length, orders: 3, error: null },
-      counts: { orders: data.orders.length, products: data.products.length, last_order: data.orders[data.orders.length - 1].createdAt }, webhooks: { pending: 0, last24h: 14, last_received: new Date(Date.now() - 50 * 60000).toISOString() }, webhooksEnabled: true, syncIntervalMinutes: 15 };
+      counts: { orders: data.orders.length, products: data.products.length, last_order: data.orders[data.orders.length - 1].createdAt }, webhooks: { pending: 0, last24h: 14, last_received: new Date(Date.now() - 50 * 60000).toISOString() }, webhooksEnabled: true, syncIntervalMinutes: 15,
+      customers: { paid: new Set(paid.map((r) => r.o.id)).size, identified: new Set(paid.map((r) => r.o.id)).size, customers: new Set(paid.map((r) => r.o.customerId)).size,
+        contacts: new Set(paid.filter((r) => brands.find((b) => b.id === r.brandId)?.customersContact).map((r) => r.o.customerId)).size, loading: false } };
     if (path === '/admin/sync/run') return { started: true };
     if (path === '/admin/sync/webhooks') return { url: 'https://dashboard.paradisemx.shop/webhooks/tiendanube', created: [], existing: ['order/created', 'order/paid'] };
   }

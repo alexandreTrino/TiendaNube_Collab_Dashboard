@@ -44,6 +44,17 @@ export default function Sync() {
           </Card>
         )}
       </div>
+      {s.customers && (
+        <Card title="Clientes" subtitle="Para el panel de clientes, cada pedido pagado debe decir quién compró">
+          <p className="text-[14px]">
+            {num(s.customers.identified)} de {num(s.customers.paid)} pedidos pagados identifican al comprador · {num(s.customers.customers)} clientes distintos · {num(s.customers.contacts)} con datos de contacto guardados
+          </p>
+          {s.customers.loading && <p className="mt-2 text-[13px] text-muted">Cargando los datos de contacto de compras anteriores: tarda unos minutos.</p>}
+          {s.customers.paid > 0 && s.customers.identified === 0 && !s.customers.loading && (
+            <p className="mt-2 text-[13px] text-down">Ningún pedido trae al comprador. Si acabas de actualizar, espera a que termine de recargarse el histórico. Si sigue así, agrega el permiso de lectura de <strong>Clientes</strong> a la aplicación en Tienda Nube y usa “Recargar todo el histórico”.</p>
+          )}
+        </Card>
+      )}
       <Card title="Última ejecución">
         {s.lastRun ? (
           <p className="text-[14px]">{dateTime(s.lastRun.at)} · modo {s.lastRun.mode}{s.lastRun.error ? <span className="text-down"> · error: {s.lastRun.error}</span> : <span className="text-up"> · sin errores</span>}</p>

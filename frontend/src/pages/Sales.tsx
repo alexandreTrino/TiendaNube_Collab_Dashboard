@@ -4,7 +4,8 @@ import { csvUrl, IS_DEMO } from '../api/client';
 import type { SalesPage } from '../api/types';
 import { Button, Card, Empty, ErrorBox, PageTitle, Spinner } from '../components/ui';
 import { PAYMENT_LABEL, STATUS_LABEL, dateTime, money, money2, num } from '../lib/format';
-import { useDash, useFilters } from '../lib/session';
+import { ContactLinks } from '../components/customers';
+import { useCustomerAccess, useDash, useFilters } from '../lib/session';
 
 function StatusPill({ status, payment }: { status: string; payment: string }) {
   const cancelled = status === 'cancelled' || payment === 'refunded' || payment === 'voided';
@@ -20,6 +21,7 @@ function StatusPill({ status, payment }: { status: string; payment: string }) {
 
 export default function Sales() {
   const { params, f } = useFilters();
+  const { contact } = useCustomerAccess();
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
   const [note, setNote] = useState('');
@@ -39,7 +41,7 @@ export default function Sales() {
       <PageTitle title="Ventas">Cada pedido que incluyó tus productos, con lo que se vendió de tu marca, descuentos y destino.</PageTitle>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="inline-flex items-center gap-2 rounded-lg bg-brand-soft px-3 py-2 text-[13px]">
-          <ShieldCheck size={16} className="text-series" aria-hidden /> Sin datos del cliente final: solo estado y ciudad de envío.
+          <ShieldCheck size={16} className="text-series" aria-hidden /> {contact ? 'Incluye datos personales de tus clientes: úsalos solo para atenderlos.' : 'Sin datos personales del cliente: solo estado y ciudad de envío.'}
         </p>
         <Button variant="ghost" onClick={exportCsv}><Download size={16} aria-hidden /> Exportar CSV</Button>
       </div>
@@ -55,6 +57,7 @@ export default function Sales() {
                     <th className="py-2 pr-3 font-medium">Pedido</th>
                     <th className="py-2 pr-3 font-medium">Fecha</th>
                     <th className="py-2 pr-3 font-medium">Productos de tu marca</th>
+                    {contact && <th className="py-2 pr-3 font-medium">Cliente</th>}
                     <th className="py-2 pr-3 font-medium">Destino</th>
                     <th className="py-2 pr-3 font-medium">Estado</th>
                     <th className="py-2 pr-3 text-right font-medium">Unid.</th>
@@ -76,6 +79,7 @@ export default function Sales() {
                           <span className="line-clamp-1">{r.items.map((i) => i.name).join(', ')}</span>
                           {r.coupons.length > 0 && <span className="text-[12px] text-muted">Cupón {r.coupons.join(', ')}</span>}
                         </td>
+                        {contact && <td className="py-2.5 pr-3">{r.customer?.name ?? r.customer?.email ?? <span className="text-muted">—</span>}</td>}
                         <td className="py-2.5 pr-3">{r.city ? `${r.city}, ` : ''}{r.province ?? 'Sin dato'}</td>
                         <td className="py-2.5 pr-3"><StatusPill status={r.status} payment={r.paymentStatus} /></td>
                         <td className="tnum py-2.5 pr-3 text-right">{num(r.units)}</td>
@@ -84,7 +88,8 @@ export default function Sales() {
                       {open === r.orderNumber && (
                         <tr className="border-b border-line bg-surface-2">
                           <td />
-                          <td colSpan={7} className="py-3 pr-3">
+                          <td colSpan={contact ? 8 : 7} className="py-3 pr-3">
+                            {r.customer && <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]"><span className="font-medium">{r.customer.name ?? 'Cliente'}</span> <ContactLinks contact={r.customer} /></div>}
                             <table className="w-full text-[13px]">
                               <thead><tr className="text-left text-muted"><th className="pb-1 font-medium">Producto</th><th className="pb-1 font-medium">SKU</th><th className="pb-1 text-right font-medium">Cant.</th><th className="pb-1 text-right font-medium">Precio</th><th className="pb-1 text-right font-medium">Descuento</th><th className="pb-1 text-right font-medium">Neto</th></tr></thead>
                               <tbody>

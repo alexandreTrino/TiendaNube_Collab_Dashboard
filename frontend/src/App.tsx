@@ -10,6 +10,8 @@ import Overview from './pages/Overview';
 const Products = lazy(() => import('./pages/Products'));
 const ProductDetail = lazy(() => import('./pages/ProductDetail'));
 const Sales = lazy(() => import('./pages/Sales'));
+const Customers = lazy(() => import('./pages/Customers'));
+const CustomerDetail = lazy(() => import('./pages/CustomerDetail'));
 const Stock = lazy(() => import('./pages/Stock'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Brands = lazy(() => import('./pages/admin/Brands'));
@@ -34,6 +36,8 @@ function AppRoutes() {
             <Route path="productos" element={<Products />} />
             <Route path="productos/:id" element={<ProductDetail />} />
             <Route path="ventas" element={<Sales />} />
+            <Route path="clientes" element={<Customers />} />
+            <Route path="clientes/:code" element={<CustomerDetail />} />
             <Route path="inventario" element={<Stock />} />
             <Route path="perfil" element={<Profile />} />
             <Route path="admin/marcas" element={<AdminOnly><Brands /></AdminOnly>} />

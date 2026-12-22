@@ -1,5 +1,7 @@
+import type * as core from '../../../backend/src/services/customers-core';
+
 export interface User { id: number; email: string; name: string; role: 'admin' | 'brand'; brandId: number | null; mustChangePassword: boolean }
-export interface Me { user: User; brand: { id: number; name: string; slug: string; logoUrl: string | null } | null }
+export interface Me { user: User; brand: { id: number; name: string; slug: string; logoUrl: string | null; customersPanel: boolean; customersContact: boolean } | null }
 
 export interface Totals { revenue: number; gross: number; discount: number; units: number; orders: number; productsSold: number; avgTicket: number; unitsPerOrder: number }
 export interface Summary {
@@ -31,6 +33,8 @@ export interface HeatCell { dow: number; hour: number; orders: number; revenue: 
 export interface SaleItem { productId: number; name: string; variant: string | null; sku: string | null; quantity: number; unitPrice: number; discount: number; net: number }
 export interface SaleRow {
   orderNumber: number; date: string; status: string; paymentStatus: string; province: string | null; city: string | null;
+  /** Solo llega si la marca tiene permiso para ver los datos de sus clientes. */
+  customer: { name: string | null; email: string | null; phone: string | null } | null;
   coupons: string[]; items: SaleItem[]; units: number; gross: number; discount: number; net: number;
 }
 export interface SalesPage { page: number; pageSize: number; total: number; rows: SaleRow[] }
@@ -42,6 +46,7 @@ export interface Insight { tone: 'positive' | 'negative' | 'neutral' | 'warning'
 export interface BrandProfile {
   id: number; name: string; slug: string; logoUrl: string | null; description: string | null; contactName: string | null; contactEmail: string | null;
   monthlyGoal: number | null; lowStockThreshold: number; commissionRate: number | null; showPayout: boolean; products: number; publishedProducts: number;
+  customersPanel: boolean; customersContact: boolean;
   partnerSince: string | null; firstSale: string | null; today: string;
 }
 export interface AdminBrand {
@@ -49,6 +54,7 @@ export interface AdminBrand {
   contactEmail: string | null; commissionRate: number | null; showPayout: boolean; monthlyGoal: number | null; lowStockThreshold: number;
   active: boolean; products?: number; users?: number;
   reportEmails: string[]; reportToUsers: boolean; reportRecipients?: number;
+  customersPanel: boolean; customersContact: boolean;
 }
 export interface AdminUser {
   id: number; email: string; name: string; role: 'admin' | 'brand'; brandId: number | null; brandName: string | null; active: boolean;
@@ -59,6 +65,16 @@ export interface SyncStatus {
   lastRun: { at: string; mode: string; products?: number; orders?: number; error: string | null } | null;
   counts: { orders: number; products: number; last_order: string | null };
   webhooks: { pending: number; last24h: number; last_received: string | null };
+  /** Pedidos pagados, cuántos identifican al comprador, clientes distintos y contactos guardados. */
+  customers?: { paid: number; identified: number; customers: number; contacts: number; loading: boolean };
   webhooksEnabled?: boolean;
   syncIntervalMinutes?: number;
 }
+
+// ---------- Clientes (los cálculos y sus tipos viven en el backend) ----------
+export type SegmentId = core.SegmentId;
+export type CustomerRow = core.CustomerRow;
+export type ContactInfo = core.ContactInfo;
+export type CustomersOverview = core.CustomersOverview & { coverage: { orders: number; identified: number } };
+export type CustomerDetail = core.CustomerDetail & { contactAllowed: boolean };
+export interface CustomersPage { page: number; pageSize: number; total: number; contact: boolean; rows: CustomerRow[] }

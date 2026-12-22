@@ -1,30 +1,10 @@
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Lightbulb, TrendingDown, TrendingUp } from 'lucide-react';
 import type { GeoRow, HeatCell, Insight, ProductRow, Series, Summary } from '../api/types';
 import { BarList, Heatmap, SegmentedBar, Sparkline, TrendChart } from '../components/charts';
-import { Card, Delta, Empty, ErrorBox, Spinner } from '../components/ui';
+import { InsightList } from '../components/InsightList';
+import { Card, Delta, Empty, ErrorBox, Kpi, Spinner } from '../components/ui';
 import { dateTime, delta, money, num, num1, pct, shortDate } from '../lib/format';
 import { PRESETS, useDash, useFilters } from '../lib/session';
-
-const TONE = {
-  positive: { Icon: TrendingUp, cls: 'bg-brand-soft text-up' },
-  negative: { Icon: TrendingDown, cls: 'bg-[color-mix(in_srgb,var(--down)_12%,transparent)] text-down' },
-  warning: { Icon: AlertTriangle, cls: 'bg-[color-mix(in_srgb,var(--warn)_22%,transparent)] text-[#8a5a00] dark:text-[#fbb315]' },
-  neutral: { Icon: Lightbulb, cls: 'bg-surface-2 text-muted' },
-};
-
-function Kpi({ label, value, d, goodWhenUp = true, spark }: { label: string; value: string; d: number | null; goodWhenUp?: boolean; spark?: React.ReactNode }) {
-  return (
-    <div className="card flex flex-col justify-between gap-2 p-4">
-      <div className="text-[13px] text-muted">{label}</div>
-      <div className="flex items-end justify-between gap-2">
-        <div className="font-display text-[26px] font-semibold leading-none">{value}</div>
-        {spark}
-      </div>
-      <Delta value={d} goodWhenUp={goodWhenUp} label="" />
-    </div>
-  );
-}
 
 export default function Overview() {
   const { f } = useFilters();
@@ -80,20 +60,7 @@ export default function Overview() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card title="Lo que dicen tus números" subtitle="Lecturas automáticas del período seleccionado">
           {insights.data ? (
-            <ul className="grid gap-2.5 sm:grid-cols-2">
-              {insights.data.map((i, k) => {
-                const { Icon, cls } = TONE[i.tone];
-                return (
-                  <li key={k} className="flex gap-3 rounded-xl border border-line p-3">
-                    <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${cls}`}><Icon size={18} aria-hidden /></span>
-                    <div>
-                      <div className="text-[14px] font-medium leading-snug">{i.title}</div>
-                      <div className="mt-0.5 text-[13px] text-muted">{i.detail}</div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+            <InsightList items={insights.data} />
           ) : <Spinner />}
         </Card>
         <div className="grid gap-4">

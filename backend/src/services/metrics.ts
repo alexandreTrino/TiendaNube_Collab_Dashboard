@@ -37,7 +37,8 @@ export function parseFilters(q: unknown): Filters {
   return { from, to, status: f.status, products, province: f.province || undefined };
 }
 
-const CONFIRMED = `(o.status <> 'cancelled' AND o.payment_status IN ('paid','partially_paid','partially_refunded'))`;
+/** Pedido pagado y no cancelado (alias `o`). */
+export const CONFIRMED = `(o.status <> 'cancelled' AND o.payment_status IN ('paid','partially_paid','partially_refunded'))`;
 const STATUS_SQL: Record<Filters['status'], string> = {
   confirmed: CONFIRMED,
   pending: `(o.status <> 'cancelled' AND o.payment_status IN ('pending','authorized'))`,
@@ -93,7 +94,7 @@ async function totals(brandId: number, f: Filters) {
 export async function getBrand(brandId: number) {
   const { rows } = await query(
     `SELECT id, name, slug, tn_brand_name, logo_url, description, contact_name, contact_email, commission_rate,
-            show_payout, monthly_goal, low_stock_threshold, active
+            show_payout, monthly_goal, low_stock_threshold, active, customers_panel, customers_contact
        FROM brands WHERE id = $1`,
     [brandId],
   );
@@ -326,21 +327,33 @@ export async function heatmap(brandId: number, f: Filters) {
   return rows;
 }
 
-// ---------- Detalle de ventas (sin datos del cliente) ----------
+// ---------- Detalle de ventas ----------
+
+/** Celda de CSV segura: escapa comillas y evita inyección de fórmulas al abrir el archivo en Excel. */
+export function csvCell(v: unknown): string {
+  const s = v === null || v === undefined ? '' : String(v);
+  const safe = /^[=+\-@\t\r]/.test(s) && typeof v !== 'number' ? `'${s}` : s;
+  return /[",\n;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
 
 const SYSTEM_COUPON = /^(TROCA|DRAFT-ORDER|EDIT-ORDER|POS-ORDER)/i;
+
+/** Datos del comprador: solo en pedidos pagados y solo si la marca tiene permiso en este momento. */
+const CONTACT_JOIN = `LEFT JOIN customers c ON c.key = o.customer_key AND ${CONFIRMED}
+                        AND EXISTS (SELECT 1 FROM brands b WHERE b.id = $1 AND b.customers_contact)`;
 
 export async function sales(brandId: number, f: Filters, page = 1, pageSize = 25) {
   const { where, params } = buildWhere(brandId, f);
   params.push(pageSize, (page - 1) * pageSize);
   const { rows } = await query(
-    `SELECT o.id, o.number, o.created_at, o.status, o.payment_status, o.shipping_province, o.shipping_city, o.coupon_codes,
+    `SELECT c.key IS NOT NULL AS has_contact, c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone,
+            o.id, o.number, o.created_at, o.status, o.payment_status, o.shipping_province, o.shipping_city, o.coupon_codes,
             json_agg(json_build_object('productId', oi.product_id, 'name', oi.name, 'variant', oi.variant_label, 'sku', oi.sku,
                      'quantity', oi.quantity, 'unitPrice', oi.unit_price, 'discount', oi.discount, 'net', oi.net) ORDER BY oi.id) AS items,
             SUM(oi.quantity)::int AS units, SUM(oi.gross) AS gross, SUM(oi.discount) AS discount, SUM(oi.net) AS net,
             COUNT(*) OVER () AS total_count
-       ${FROM} WHERE ${where}
-      GROUP BY o.id ORDER BY o.created_at DESC
+       ${FROM} ${CONTACT_JOIN} WHERE ${where}
+      GROUP BY o.id, c.key ORDER BY o.created_at DESC
       LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params,
   );
@@ -355,6 +368,7 @@ export async function sales(brandId: number, f: Filters, page = 1, pageSize = 25
       paymentStatus: r.payment_status,
       province: r.shipping_province,
       city: r.shipping_city,
+      customer: r.has_contact ? { name: r.customer_name, email: r.customer_email, phone: r.customer_phone } : null,
       coupons: (r.coupon_codes ?? []).filter((c: string) => !SYSTEM_COUPON.test(c)),
       items: r.items.map((i: any) => ({ ...i, unitPrice: Number(i.unitPrice), discount: Number(i.discount), net: Number(i.net) })),
       units: r.units,
@@ -367,21 +381,19 @@ export async function sales(brandId: number, f: Filters, page = 1, pageSize = 25
 
 export async function salesCsv(brandId: number, f: Filters): Promise<string> {
   const { where, params } = buildWhere(brandId, f);
+  const contact = Boolean((await getBrand(brandId))?.customers_contact);
   const { rows } = await query(
-    `SELECT o.number, to_char(o.created_at AT TIME ZONE $4, 'YYYY-MM-DD HH24:MI') AS fecha, o.status, o.payment_status,
+    `SELECT c.name AS customer_name, c.email AS customer_email, c.phone AS customer_phone,
+            o.number, to_char(o.created_at AT TIME ZONE $4, 'YYYY-MM-DD HH24:MI') AS fecha, o.status, o.payment_status,
             o.shipping_province, o.shipping_city, oi.name, oi.variant_label, oi.sku, oi.quantity, oi.unit_price, oi.discount, oi.net
-       ${FROM} WHERE ${where} ORDER BY o.created_at DESC, oi.id`,
+       ${FROM} ${CONTACT_JOIN} WHERE ${where} ORDER BY o.created_at DESC, oi.id`,
     params,
   );
-  const esc = (v: unknown) => {
-    const s = v === null || v === undefined ? '' : String(v);
-    // Evita inyección de fórmulas al abrir el CSV en Excel.
-    const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
-    return /[",\n;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
-  };
-  const header = ['pedido', 'fecha', 'estado', 'pago', 'estado_envio', 'ciudad', 'producto', 'variante', 'sku', 'cantidad', 'precio_unitario', 'descuento', 'venta_neta'];
+  const header = ['pedido', 'fecha', 'estado', 'pago', 'estado_envio', 'ciudad', 'producto', 'variante', 'sku', 'cantidad', 'precio_unitario', 'descuento', 'venta_neta',
+    ...(contact ? ['cliente', 'correo', 'telefono'] : [])];
   const lines = rows.map((r) => [r.number, r.fecha, r.status, r.payment_status, r.shipping_province, r.shipping_city, r.name,
-    r.variant_label, r.sku, r.quantity, r.unit_price, r.discount, r.net].map(esc).join(','));
+    r.variant_label, r.sku, r.quantity, r.unit_price, r.discount, r.net,
+    ...(contact ? [r.customer_name, r.customer_email, r.customer_phone?.replace(/\D/g, '')] : [])].map(csvCell).join(','));
   return '\uFEFF' + [header.join(','), ...lines].join('\n');
 }
 
