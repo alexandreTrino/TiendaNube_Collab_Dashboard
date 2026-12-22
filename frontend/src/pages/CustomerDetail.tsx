@@ -28,7 +28,7 @@ export default function CustomerDetail() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
-          { l: 'Compras de tu marca', v: num(d.orders), n: `${num(d.units)} unidades` },
+          { l: 'Compras de tu marca', v: num(d.orders), n: `${num(d.units)} ${d.units === 1 ? 'unidad' : 'unidades'}` },
           { l: 'Venta neta total', v: money(d.revenue), n: 'En todo el historial' },
           { l: 'Ticket promedio', v: money(d.avgTicket), n: 'Por pedido' },
           { l: 'Última compra', v: shortDate(d.last), n: ago(d.daysSinceLast) },
