@@ -77,7 +77,7 @@ const LEVEL = {
   ok: { label: 'En stock', Icon: CheckCircle2, cls: 'text-up' },
   low: { label: 'Stock bajo', Icon: AlertTriangle, cls: 'text-[#9a6700] dark:text-[#fbb315]' },
   out: { label: 'Agotado', Icon: CircleSlash, cls: 'text-down' },
-  unlimited: { label: 'Ilimitado', Icon: InfinityIcon, cls: 'text-muted' },
+  unlimited: { label: 'Sin límite', Icon: InfinityIcon, cls: 'text-muted' },
 } as const;
 
 export function StockBadge({ level }: { level: keyof typeof LEVEL }) {

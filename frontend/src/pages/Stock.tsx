@@ -52,7 +52,7 @@ export default function Stock() {
                 <tr key={r.variantId} className="border-b border-line last:border-0">
                   <td className="py-2.5 pr-3"><span className="block font-medium">{r.productName}</span><span className="text-[12px] text-muted">{r.variant ?? 'Única'} · {r.sku ?? 'Sin SKU'} · {money(r.price)}</span></td>
                   <td className="py-2.5 pr-3"><StockBadge level={r.level} /></td>
-                  <td className="tnum py-2.5 pr-3 text-right font-medium">{r.stock === null ? '∞' : num(r.stock)}</td>
+                  <td className="tnum py-2.5 pr-3 text-right font-medium">{r.stock === null ? '—' : num(r.stock)}</td>
                   <td className="tnum py-2.5 pr-3 text-right">{num(r.unitsLast30)}</td>
                   <td className="tnum py-2.5 pr-3 text-right">{num1(r.velocityPerDay)}</td>
                   <td className="tnum py-2.5 text-right">{r.daysOfStock === null ? '—' : `${Math.round(r.daysOfStock)} días`}</td>

@@ -9,6 +9,8 @@ export const money2 = (n: number) => mxn2.format(n || 0);
 export const moneyCompact = (n: number) => (Math.abs(n) >= 10000 ? `$${compact.format(n)}` : money(n));
 export const num = (n: number) => int.format(n || 0);
 export const num1 = (n: number) => dec1.format(n || 0);
+/** Existencias. `null` = la tienda no lleva control de stock de ese producto. */
+export const stockText = (n: number | null) => (n === null ? 'Sin límite' : num(n));
 export const pct = (n: number, digits = 0) => `${(n * 100).toFixed(digits)}%`;
 
 export function delta(cur: number, prev: number): number | null {
@@ -46,6 +48,11 @@ export function addDays(date: string, days: number) {
 }
 export function daysBetween(from: string, to: string) {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1;
+}
+/** Período inmediatamente anterior y de la misma duración (igual que en el backend). */
+export function previousPeriod(from: string, to: string) {
+  const prevTo = addDays(from, -1);
+  return { from: addDays(prevTo, 1 - daysBetween(from, to)), to: prevTo };
 }
 
 export const PAYMENT_LABEL: Record<string, string> = {
