@@ -49,8 +49,11 @@ authRouter.get('/me', requireAuth, async (req, res) => {
   const u = req.user!;
   let brand = null;
   if (u.brandId) {
-    const { rows } = await query('SELECT id, name, slug, logo_url FROM brands WHERE id = $1', [u.brandId]);
-    brand = rows[0] ? { id: rows[0].id, name: rows[0].name, slug: rows[0].slug, logoUrl: rows[0].logo_url } : null;
+    const { rows } = await query('SELECT id, name, slug, logo_url, customers_panel, customers_contact FROM brands WHERE id = $1', [u.brandId]);
+    const b = rows[0];
+    brand = b ? {
+      id: b.id, name: b.name, slug: b.slug, logoUrl: b.logo_url, customersPanel: b.customers_panel, customersContact: b.customers_contact,
+    } : null;
   }
   res.json({ user: u, brand });
 });

@@ -33,14 +33,13 @@ d('aislamiento por marca', async () => {
     await brand.get('/api/admin/brands').expect(403);
   });
 
-  it('las ventas listadas solo traen productos de la marca y ningún dato del cliente', async () => {
+  it('las ventas listadas solo traen productos de la marca', async () => {
     const brand = await login('ceo@weflow.demo');
     const prods = await brand.get('/api/dashboard/products').expect(200);
     const ids = new Set(prods.body.map((p: any) => p.id));
     const res = await brand.get('/api/dashboard/sales?from=2025-01-01&to=2026-12-31&pageSize=100').expect(200);
     for (const row of res.body.rows) {
       for (const it of row.items) expect(ids.has(it.productId)).toBe(true);
-      expect(Object.keys(row)).not.toEqual(expect.arrayContaining(['email', 'customer', 'name', 'phone']));
     }
   });
 

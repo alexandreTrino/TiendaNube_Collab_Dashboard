@@ -53,7 +53,7 @@ export default function Login() {
         <div className="grid items-center gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div>
             <h1 className="font-display text-[34px] font-semibold leading-[1.05] tracking-tight sm:text-[48px]">Tus ventas en Paradise, claras y al día.</h1>
-            <p className="mt-4 max-w-[46ch] text-[16px] text-white/80">Venta neta, productos estrella, estados que más compran y stock de tu marca. Solo tus datos, sin información de los clientes.</p>
+            <p className="mt-4 max-w-[46ch] text-[16px] text-white/80">Venta neta, productos estrella, estados que más compran y stock de tu marca, sin mezclarse con las demás.</p>
           </div>
           <Illustration />
         </div>

@@ -52,6 +52,13 @@ export const PAYMENT_LABEL: Record<string, string> = {
   paid: 'Pagado', partially_paid: 'Pago parcial', partially_refunded: 'Reembolso parcial', pending: 'Pendiente',
   authorized: 'Autorizado', refunded: 'Reembolsado', voided: 'Anulado', abandoned: 'Abandonado',
 };
+/** Enlace de WhatsApp. A un número mexicano de 10 dígitos le falta la lada del país. */
+export function whatsappUrl(phone: string | null | undefined) {
+  const d = (phone ?? '').replace(/\D/g, '');
+  if (d.length < 10) return null;
+  return `https://wa.me/${d.length === 10 ? `52${d}` : d}`;
+}
+
 export const STATUS_LABEL: Record<string, string> = { open: 'Abierto', closed: 'Cerrado', cancelled: 'Cancelado' };
 
 export const storage = {

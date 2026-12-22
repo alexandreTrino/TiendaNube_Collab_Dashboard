@@ -1,17 +1,20 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, TriangleAlert } from 'lucide-react';
 import { get, patch, post } from '../../api/client';
 import type { AdminBrand } from '../../api/types';
 import { Button, Card, CheckField, ErrorBox, Field, PageTitle, Spinner, inputCls } from '../../components/ui';
 import { money, num, pct } from '../../lib/format';
 
-type Draft = { id?: number; name: string; tnBrandName: string; contactName: string; contactEmail: string; description: string; logoUrl: string; commissionRate: string; showPayout: boolean; monthlyGoal: string; lowStockThreshold: string; active: boolean; reportEmails: string; reportToUsers: boolean };
-const empty: Draft = { name: '', tnBrandName: '', contactName: '', contactEmail: '', description: '', logoUrl: '', commissionRate: '', showPayout: false, monthlyGoal: '', lowStockThreshold: '5', active: true, reportEmails: '', reportToUsers: true };
+type Draft = { id?: number; name: string; tnBrandName: string; contactName: string; contactEmail: string; description: string; logoUrl: string; commissionRate: string; showPayout: boolean; monthlyGoal: string; lowStockThreshold: string; active: boolean; reportEmails: string; reportToUsers: boolean; customersPanel: boolean; customersContact: boolean };
+const empty: Draft = { name: '', tnBrandName: '', contactName: '', contactEmail: '', description: '', logoUrl: '', commissionRate: '', showPayout: false, monthlyGoal: '', lowStockThreshold: '5', active: true, reportEmails: '', reportToUsers: true, customersPanel: false, customersContact: false };
 
 /** Separa la lista de correos (por comas, espacios, punto y coma o saltos de línea) y quita repetidos. */
 const parseEmails = (text: string) => [...new Set(text.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean))];
 const looksLikeEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+
+const customersLabel = (b: AdminBrand) =>
+  b.customersContact ? 'Acceso completo' : b.customersPanel ? 'Solo insights' : <span className="text-muted">Sin acceso</span>;
 
 export default function Brands() {
   const qc = useQueryClient();
@@ -25,6 +28,7 @@ export default function Brands() {
     logoUrl: b.logoUrl ?? '', commissionRate: b.commissionRate === null ? '' : String(b.commissionRate * 100), showPayout: b.showPayout,
     monthlyGoal: b.monthlyGoal === null ? '' : String(b.monthlyGoal), lowStockThreshold: String(b.lowStockThreshold), active: b.active,
     reportEmails: (b.reportEmails ?? []).join(', '), reportToUsers: b.reportToUsers ?? true,
+    customersPanel: b.customersPanel ?? false, customersContact: b.customersContact ?? false,
   });
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -37,7 +41,7 @@ export default function Brands() {
       description: draft.description || null, logoUrl: draft.logoUrl || null,
       commissionRate: draft.commissionRate === '' ? null : Number(draft.commissionRate) / 100, showPayout: draft.showPayout,
       monthlyGoal: draft.monthlyGoal === '' ? null : Number(draft.monthlyGoal), lowStockThreshold: Number(draft.lowStockThreshold || 5), active: draft.active,
-      reportEmails, reportToUsers: draft.reportToUsers,
+      reportEmails, reportToUsers: draft.reportToUsers, customersPanel: draft.customersPanel, customersContact: draft.customersContact,
     };
     try {
       if (draft.id) await patch(`/admin/brands/${draft.id}`, body); else await post('/admin/brands', body);
@@ -47,6 +51,10 @@ export default function Brands() {
   };
   const set = (k: keyof Draft) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setDraft({ ...draft!, [k]: e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value });
+
+  /** Los niveles van en orden: el completo incluye el panel, y sin panel no hay datos personales. */
+  const setPanel = (on: boolean) => setDraft({ ...draft!, customersPanel: on, customersContact: on && draft!.customersContact });
+  const setContact = (on: boolean) => setDraft({ ...draft!, customersContact: on, customersPanel: on || draft!.customersPanel });
 
   if (brands.error) return <ErrorBox error={brands.error} />;
   return (
@@ -64,10 +72,10 @@ export default function Brands() {
       <Card title="Marcas" action={<Button onClick={() => setDraft({ ...empty })}><Plus size={16} /> Nueva marca</Button>}>
         {!brands.data ? <Spinner /> : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] text-[14px]">
+            <table className="w-full min-w-[880px] text-[14px]">
               <thead><tr className="border-b border-line text-left text-[12px] text-muted">
                 <th className="py-2 pr-3 font-medium">Marca</th><th className="py-2 pr-3 font-medium">Valor en Tienda Nube</th><th className="py-2 pr-3 text-right font-medium">Productos</th>
-                <th className="py-2 pr-3 text-right font-medium">Usuarios</th><th className="py-2 pr-3 font-medium">Comisión</th><th className="py-2 pr-3 font-medium">Meta mensual</th><th className="py-2 pr-3 font-medium">Reporte semanal</th><th className="py-2" />
+                <th className="py-2 pr-3 text-right font-medium">Usuarios</th><th className="py-2 pr-3 font-medium">Comisión</th><th className="py-2 pr-3 font-medium">Meta mensual</th><th className="py-2 pr-3 font-medium">Clientes</th><th className="py-2 pr-3 font-medium">Reporte semanal</th><th className="py-2" />
               </tr></thead>
               <tbody>
                 {brands.data.map((b) => (
@@ -78,6 +86,7 @@ export default function Brands() {
                     <td className="tnum py-2.5 pr-3 text-right">{num(b.users ?? 0)}</td>
                     <td className="py-2.5 pr-3">{b.commissionRate === null ? '—' : `${pct(b.commissionRate, 1)}${b.showPayout ? ' · visible' : ' · oculta'}`}</td>
                     <td className="py-2.5 pr-3">{b.monthlyGoal ? money(b.monthlyGoal) : '—'}</td>
+                    <td className="py-2.5 pr-3">{customersLabel(b)}</td>
                     <td className="py-2.5 pr-3">{b.reportRecipients ? `${num(b.reportRecipients)} destinatario(s)` : <span className="text-muted">Nadie lo recibe</span>}</td>
                     <td className="py-2.5 text-right"><Button variant="ghost" onClick={() => edit(b)} aria-label={`Editar ${b.name}`}><Pencil size={15} /></Button></td>
                   </tr>
@@ -132,6 +141,21 @@ export default function Brands() {
               <CheckField id="b-active" label="Marca activa" checked={draft.active} onChange={set('active')}
                 help="Mientras esté activa, los usuarios de esta marca pueden entrar a su panel. Si la desactivas, pierden el acceso, pero no se borra ningún dato y puedes reactivarla cuando quieras." />
             </div>
+            <fieldset className="space-y-2 border-t border-line pt-4 sm:col-span-2">
+              <legend className="sr-only">Clientes de la marca</legend>
+              <p className="text-[15px] font-semibold">Clientes de la marca</p>
+              <p className="text-[13px] text-muted">Son dos niveles de acceso. Si no activas ninguno, la marca no ve nada sobre sus clientes.</p>
+              <CheckField id="b-cust-panel" label="Nivel 1: insights de clientes, sin datos personales" checked={draft.customersPanel} onChange={(e) => setPanel(e.target.checked)}
+                help="Agrega la sección Clientes a su panel: clientes nuevos por período, cuántos regresan, cada cuánto recompran, segmentos y sugerencias. No identifica a nadie: cada cliente aparece con un código, sin nombre, correo ni teléfono." />
+              <CheckField id="b-cust-contact" label="Nivel 2: acceso completo, con nombre, correo y teléfono" checked={draft.customersContact} onChange={(e) => setContact(e.target.checked)}
+                help="Incluye el nivel 1 y además muestra nombre, correo y teléfono de quienes pagaron un pedido con productos de esta marca, en Clientes, en Ventas y en los archivos CSV. Nunca se muestran la dirección ni los productos de otras marcas. Si lo apagas, los datos se borran del dashboard." />
+              {draft.customersContact && (
+                <p className="flex gap-2 rounded-lg bg-[color-mix(in_srgb,var(--warn)_18%,transparent)] px-3 py-2 text-[13px]" role="note">
+                  <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden />
+                  <span>Antes de activarlo, confirma que el aviso de privacidad de la tienda informa que estos datos se comparten con la marca y permite negarse. Al guardar, los datos de compras anteriores se cargan solos en unos minutos.</span>
+                </p>
+              )}
+            </fieldset>
             <fieldset className="space-y-3 border-t border-line pt-4 sm:col-span-2">
               <legend className="sr-only">Reporte semanal</legend>
               <p className="text-[15px] font-semibold">Reporte semanal por correo</p>

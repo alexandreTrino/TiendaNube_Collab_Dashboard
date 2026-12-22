@@ -7,8 +7,10 @@
 export interface DemoVariant { id: number; label: string | null; sku: string | null; price: number; stock: number | null }
 export interface DemoProduct { id: number; name: string; brand: string; imageUrl: string | null; published: boolean; createdAt: string; variants: DemoVariant[] }
 export interface DemoItem { id: number; productId: number; variantId: number; name: string; variantLabel: string | null; sku: string | null; unitPrice: number; quantity: number; gross: number; discount: number; net: number }
-export interface DemoOrder { id: number; number: number; status: string; paymentStatus: string; createdAt: string; province: string; city: string; coupons: string[]; subtotal: number; discount: number; shipping: number; total: number; items: DemoItem[] }
-export interface DemoData { products: DemoProduct[]; orders: DemoOrder[] }
+export interface DemoOrder { id: number; number: number; status: string; paymentStatus: string; createdAt: string; province: string; city: string; coupons: string[]; subtotal: number; discount: number; shipping: number; total: number; items: DemoItem[]; customerId: number }
+/** Persona inventada: correo en example.com y teléfono con ceros. */
+export interface DemoCustomer { id: number; name: string; email: string; phone: string; acceptsMarketing: boolean; province: string; city: string }
+export interface DemoData { products: DemoProduct[]; orders: DemoOrder[]; customers: DemoCustomer[] }
 
 function mulberry32(seed: number) {
   return () => {
@@ -58,6 +60,50 @@ const WEIGHT: Record<number, number> = {
   379798554: 5, 379820986: 3, 379833069: 2.2, 379835710: 2.6, 379990358: 1.6,
   330219312: 14, 330219327: 5, 330219331: 3,
 };
+
+const FIRST_NAMES = ['Valeria', 'Sofía', 'Regina', 'Camila', 'Ximena', 'Fernanda', 'Daniela', 'Mariana', 'Andrea', 'Renata', 'Paola', 'Lucía', 'Natalia', 'Jimena',
+  'Diego', 'Emilio', 'Rodrigo', 'Santiago', 'Karla', 'Adriana', 'Montserrat', 'Elena', 'Julieta', 'Abril', 'Romina', 'Ivanna', 'Mateo', 'Alejandra'];
+const LAST_NAMES = ['Aguilar', 'Bautista', 'Cárdenas', 'Domínguez', 'Escobedo', 'Fuentes', 'Galindo', 'Herrera', 'Ibarra', 'Juárez', 'Luna', 'Montes', 'Navarro',
+  'Ochoa', 'Paredes', 'Quiroz', 'Robles', 'Salinas', 'Tapia', 'Urbina', 'Villegas', 'Zamora'];
+
+/** Reparte los pedidos entre compradores inventados: unos compran una vez y otros vuelven a su ritmo. */
+function assignCustomers(orders: DemoOrder[], products: DemoProduct[], seed: number): DemoCustomer[] {
+  const rnd = mulberry32(seed);
+  const brandOf = new Map(products.map((p) => [p.id, p.brand]));
+  const customers: DemoCustomer[] = [];
+  const state: { last: number; loyalty: number; brands: Set<string> }[] = [];
+  for (const o of orders) {
+    const at = Date.parse(o.createdAt);
+    const brands = o.items.map((i) => brandOf.get(i.productId) ?? '');
+    let idx = -1;
+    if (state.length > 15 && rnd() < 0.42) {
+      // Entre varios candidatos, vuelve quien está más cerca de cumplir unos 40 días y ya conoce la marca.
+      let best = Infinity;
+      for (let k = 0; k < 14; k++) {
+        const c = Math.floor(rnd() * state.length);
+        const days = (at - state[c].last) / 86400000;
+        if (days < 5) continue;
+        const score = Math.abs(days - 40) * (1.3 - state[c].loyalty) + (brands.some((b) => state[c].brands.has(b)) ? 0 : 60);
+        if (score < best) { best = score; idx = c; }
+      }
+    }
+    if (idx < 0) {
+      idx = customers.length;
+      const first = FIRST_NAMES[Math.floor(rnd() * FIRST_NAMES.length)];
+      const last = LAST_NAMES[Math.floor(rnd() * LAST_NAMES.length)];
+      const user = `${first}.${last}${idx + 1}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      customers.push({ id: 900000 + idx, name: `${first} ${last}`, email: `${user}@example.com`, phone: `+52 00 0000 ${String(idx + 1).padStart(4, '0')}`,
+        acceptsMarketing: rnd() < 0.7, province: o.province, city: o.city });
+      state.push({ last: at, loyalty: rnd(), brands: new Set() });
+    }
+    o.customerId = customers[idx].id;
+    o.province = customers[idx].province;
+    o.city = customers[idx].city;
+    if (o.paymentStatus === 'paid') state[idx].last = at;
+    for (const b of brands) state[idx].brands.add(b);
+  }
+  return customers;
+}
 
 export function generateDemoData(today = new Date(), days = 400, seed = 20261221): DemoData {
   const rnd = mulberry32(seed);
@@ -126,11 +172,11 @@ export function generateDemoData(today = new Date(), days = 400, seed = 20261221
       else if (r < 0.07 && age < 4) paymentStatus = 'pending';
       orders.push({
         id: orderId++, number: number++, status, paymentStatus, createdAt: created.toISOString(), province, city,
-        coupons: coupon ? [coupon] : [], subtotal, discount, shipping, total: subtotal - discount + shipping, items,
+        coupons: coupon ? [coupon] : [], subtotal, discount, shipping, total: subtotal - discount + shipping, items, customerId: 0,
       });
     }
   }
   orders.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   orders.forEach((o, i) => { o.number = 100 + i; });
-  return { products, orders };
+  return { products, orders, customers: assignCustomers(orders, products, seed + 1) };
 }

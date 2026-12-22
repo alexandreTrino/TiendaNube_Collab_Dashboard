@@ -2,7 +2,8 @@
  * Transforma las respuestas de la API de Tienda Nube en filas para la base.
  * Es una LISTA BLANCA: solo se copian los campos necesarios para el dashboard.
  * Cualquier dato del cliente final (nombre, email, teléfono, dirección, documento,
- * notas, IP) se descarta aquí y nunca llega a la base ni a las marcas.
+ * notas, IP) se descarta aquí. La única excepción vive aparte, en customer.ts: nombre,
+ * correo y teléfono para las marcas a las que Paradise les dio ese permiso.
  */
 
 type Localized = string | Record<string, string> | null | undefined;
@@ -199,8 +200,8 @@ export function sanitizeOrder(o: any): { order: OrderRow; items: OrderItemRow[] 
 /*
  * Los pedidos se piden completos, sin el parámetro `fields`: la API rechaza en ese filtro
  * campos que sí devuelve en la respuesta completa (como shipping_cost_customer, que hace falta
- * para calcular bien el descuento). Los datos del cliente nunca se guardan ni se registran:
- * sanitizeOrder copia solo los campos de arriba, y las pruebas lo verifican.
+ * para calcular bien el descuento). sanitizeOrder copia solo los campos de arriba, sin datos
+ * del cliente, y las pruebas lo verifican.
  */
 
 /** Campos que se piden a la API para los productos. */
