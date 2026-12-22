@@ -21,15 +21,21 @@ export function FiltersBar() {
     staleTime: 300_000,
   });
   return (
-    <div className="flex flex-1 flex-wrap items-center gap-2">
-      <div className="relative">
+    // En celular: una sola fila que se desliza con el dedo y llega a los bordes de la pantalla.
+    // En escritorio (lg): fila normal que se acomoda en varias líneas si hace falta.
+    <div
+      role="group"
+      aria-label="Filtros"
+      className="no-scrollbar -mx-4 flex w-[calc(100%+2rem)] snap-x snap-proximity items-center gap-2 overflow-x-auto overscroll-x-contain scroll-px-4 px-4 [mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)] sm:-mx-6 sm:w-[calc(100%+3rem)] sm:scroll-px-6 sm:px-6 lg:mx-0 lg:w-auto lg:flex-1 lg:flex-wrap lg:overflow-visible lg:px-0 lg:[mask-image:none]"
+    >
+      <div className="relative shrink-0 snap-start">
         <CalendarDays size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
         <select aria-label="Período" value={f.preset} onChange={(e) => set({ preset: e.target.value as Preset })} className={sel}>
           {PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
       </div>
       {f.preset === 'custom' ? (
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 snap-start items-center gap-1.5">
           <input type="date" aria-label="Desde" value={f.from} max={f.to} onChange={(e) => e.target.value && set({ from: e.target.value })}
             className="min-h-[40px] rounded-lg border border-line bg-surface px-2 text-[14px]" />
           <span className="text-muted">–</span>
@@ -37,15 +43,15 @@ export function FiltersBar() {
             className="min-h-[40px] rounded-lg border border-line bg-surface px-2 text-[14px]" />
         </div>
       ) : (
-        <span className="hidden text-[13px] text-muted sm:inline">{shortDate(f.from, true)} – {shortDate(f.to, true)}</span>
+        <span className="hidden shrink-0 text-[13px] text-muted sm:inline">{shortDate(f.from, true)} – {shortDate(f.to, true)}</span>
       )}
-      <div className="relative">
+      <div className="relative shrink-0 snap-start">
         <Filter size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
         <select aria-label="Estado de los pedidos" value={f.status} onChange={(e) => set({ status: e.target.value as StatusFilter })} className={sel}>
           {STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
         </select>
       </div>
-      <div className="relative">
+      <div className="relative shrink-0 snap-start">
         <MapPin size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
         <select aria-label="Estado de envío" value={f.province} onChange={(e) => set({ province: e.target.value })} className={`${sel} max-w-[190px]`}>
           <option value="">Todo México</option>
