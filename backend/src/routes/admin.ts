@@ -24,19 +24,26 @@ const brandSchema = z.object({
   monthlyGoal: z.number().min(0).nullable().optional(),
   lowStockThreshold: z.number().int().min(0).max(10000).optional(),
   active: z.boolean().optional(),
+  reportEmails: z.array(z.string().trim().toLowerCase().email().max(200)).max(30)
+    .transform((list) => [...new Set(list)]).optional(),
+  reportToUsers: z.boolean().optional(),
 });
 
 const brandOut = (b: any) => ({
   id: b.id, name: b.name, slug: b.slug, tnBrandName: b.tn_brand_name, logoUrl: b.logo_url, description: b.description,
   contactName: b.contact_name, contactEmail: b.contact_email, commissionRate: b.commission_rate, showPayout: b.show_payout,
   monthlyGoal: b.monthly_goal, lowStockThreshold: b.low_stock_threshold, active: b.active,
-  products: b.products ?? undefined, users: b.users ?? undefined,
+  reportEmails: b.report_emails ?? [], reportToUsers: b.report_to_users ?? true,
+  products: b.products ?? undefined, users: b.users ?? undefined, reportRecipients: b.report_recipients ?? undefined,
 });
 
 adminRouter.get('/brands', async (_req, res) => {
   const { rows } = await query(
     `SELECT b.*, (SELECT COUNT(*)::int FROM products p WHERE p.brand_id = b.id AND NOT p.deleted) AS products,
-            (SELECT COUNT(*)::int FROM users u WHERE u.brand_id = b.id) AS users
+            (SELECT COUNT(*)::int FROM users u WHERE u.brand_id = b.id) AS users,
+            (SELECT COUNT(*)::int FROM (
+               SELECT lower(u.email) FROM users u WHERE u.brand_id = b.id AND u.active AND b.report_to_users
+               UNION SELECT lower(x) FROM unnest(b.report_emails) AS x) AS r) AS report_recipients
        FROM brands b ORDER BY b.name`,
   );
   res.json(rows.map(brandOut));
@@ -56,11 +63,11 @@ adminRouter.post('/brands', async (req, res) => {
   const b = brandSchema.parse(req.body);
   const { rows } = await query(
     `INSERT INTO brands (name, slug, tn_brand_name, logo_url, description, contact_name, contact_email, commission_rate,
-                         show_payout, monthly_goal, low_stock_threshold, active)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+                         show_payout, monthly_goal, low_stock_threshold, active, report_emails, report_to_users)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
     [b.name, slugify(b.name), b.tnBrandName, b.logoUrl ?? null, b.description ?? null, b.contactName ?? null,
       b.contactEmail ?? null, b.commissionRate ?? null, b.showPayout ?? false, b.monthlyGoal ?? null,
-      b.lowStockThreshold ?? 5, b.active ?? true],
+      b.lowStockThreshold ?? 5, b.active ?? true, b.reportEmails ?? [], b.reportToUsers ?? true],
   );
   await reattributeBrands();
   await audit(req.user!.id, 'brand_created', { id: rows[0].id }, req.ip);
@@ -72,7 +79,7 @@ adminRouter.patch('/brands/:id', async (req, res) => {
   const map: Record<string, string> = {
     name: 'name', tnBrandName: 'tn_brand_name', logoUrl: 'logo_url', description: 'description', contactName: 'contact_name',
     contactEmail: 'contact_email', commissionRate: 'commission_rate', showPayout: 'show_payout', monthlyGoal: 'monthly_goal',
-    lowStockThreshold: 'low_stock_threshold', active: 'active',
+    lowStockThreshold: 'low_stock_threshold', active: 'active', reportEmails: 'report_emails', reportToUsers: 'report_to_users',
   };
   const sets: string[] = [];
   const params: unknown[] = [Number(req.params.id)];

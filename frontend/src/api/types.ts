@@ -48,6 +48,7 @@ export interface AdminBrand {
   id: number; name: string; slug: string; tnBrandName: string; logoUrl: string | null; description: string | null; contactName: string | null;
   contactEmail: string | null; commissionRate: number | null; showPayout: boolean; monthlyGoal: number | null; lowStockThreshold: number;
   active: boolean; products?: number; users?: number;
+  reportEmails: string[]; reportToUsers: boolean; reportRecipients?: number;
 }
 export interface AdminUser {
   id: number; email: string; name: string; role: 'admin' | 'brand'; brandId: number | null; brandName: string | null; active: boolean;

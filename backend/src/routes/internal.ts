@@ -18,12 +18,30 @@ function requireKey(req: Request, res: Response, next: NextFunction) {
 }
 internalRouter.use(requireKey);
 
+/**
+ * Quién recibe el reporte de una marca: sus usuarios activos (si la marca lo permite)
+ * más los correos extra configurados, sin repetir.
+ */
+export function reportRecipients(users: { email: string; name: string | null }[], extraEmails: string[], includeUsers: boolean) {
+  const out: { email: string; name: string | null }[] = [];
+  const seen = new Set<string>();
+  const add = (email: string, name: string | null) => {
+    const key = email.trim().toLowerCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push({ email: key, name });
+  };
+  if (includeUsers) for (const u of users) add(u.email, u.name);
+  for (const e of extraEmails ?? []) add(e, null);
+  return out;
+}
+
 internalRouter.get('/weekly-report', async (req, res) => {
   const days = Math.min(Math.max(Number(req.query.days) || 7, 1), 92);
   const to = addDays(todayLocal(), -1);
   const from = addDays(to, -(days - 1));
   const f: m.Filters = { from, to, status: 'confirmed', products: [] };
-  const { rows: brands } = await query(`SELECT id, name FROM brands WHERE active ORDER BY name`);
+  const { rows: brands } = await query(`SELECT id, name, report_emails, report_to_users FROM brands WHERE active ORDER BY name`);
   const out = [];
   for (const b of brands) {
     const [summary, prods, stock, users] = await Promise.all([
@@ -32,7 +50,7 @@ internalRouter.get('/weekly-report', async (req, res) => {
     ]);
     out.push({
       brand: { id: b.id, name: b.name },
-      recipients: users.rows,
+      recipients: reportRecipients(users.rows, b.report_emails, b.report_to_users),
       period: summary.period,
       current: summary.current,
       previous: summary.previous,

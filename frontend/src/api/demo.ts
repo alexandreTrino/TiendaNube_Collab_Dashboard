@@ -14,9 +14,9 @@ const today = localIso(new Date().toISOString()).slice(0, 10);
 
 const brands: AdminBrand[] = [
   { id: 1, name: 'We Flow', slug: 'we-flow', tnBrandName: 'We Flow', logoUrl: null, description: 'Herramientas y aceites para el cuidado corporal y el drenaje linfático.',
-    contactName: 'Equipo We Flow', contactEmail: 'hola@weflow.example', commissionRate: 0.35, showPayout: true, monthlyGoal: 150000, lowStockThreshold: 5, active: true },
+    contactName: 'Equipo We Flow', contactEmail: 'hola@weflow.example', commissionRate: 0.35, showPayout: true, monthlyGoal: 150000, lowStockThreshold: 5, active: true, reportEmails: ['ceo@weflow.example'], reportToUsers: true, reportRecipients: 2 },
   { id: 2, name: 'Paradise', slug: 'paradise', tnBrandName: 'Paradise', logoUrl: null, description: 'Marca propia de Paradise MX.',
-    contactName: 'Paradise MX', contactEmail: 'hola@paradisemx.example', commissionRate: null, showPayout: false, monthlyGoal: 80000, lowStockThreshold: 10, active: true },
+    contactName: 'Paradise MX', contactEmail: 'hola@paradisemx.example', commissionRate: null, showPayout: false, monthlyGoal: 80000, lowStockThreshold: 10, active: true, reportEmails: [], reportToUsers: true, reportRecipients: 0 },
 ];
 const users: AdminUser[] = [
   { id: 1, email: 'admin@paradise.demo', name: 'Admin Paradise', role: 'admin', brandId: null, brandName: null, active: true, mustChangePassword: false, lastLoginAt: new Date().toISOString(), createdAt: '2026-11-01T12:00:00Z' },

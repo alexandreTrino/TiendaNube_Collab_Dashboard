@@ -6,8 +6,12 @@ import type { AdminBrand } from '../../api/types';
 import { Button, Card, CheckField, ErrorBox, Field, PageTitle, Spinner, inputCls } from '../../components/ui';
 import { money, num, pct } from '../../lib/format';
 
-type Draft = { id?: number; name: string; tnBrandName: string; contactName: string; contactEmail: string; description: string; logoUrl: string; commissionRate: string; showPayout: boolean; monthlyGoal: string; lowStockThreshold: string; active: boolean };
-const empty: Draft = { name: '', tnBrandName: '', contactName: '', contactEmail: '', description: '', logoUrl: '', commissionRate: '', showPayout: false, monthlyGoal: '', lowStockThreshold: '5', active: true };
+type Draft = { id?: number; name: string; tnBrandName: string; contactName: string; contactEmail: string; description: string; logoUrl: string; commissionRate: string; showPayout: boolean; monthlyGoal: string; lowStockThreshold: string; active: boolean; reportEmails: string; reportToUsers: boolean };
+const empty: Draft = { name: '', tnBrandName: '', contactName: '', contactEmail: '', description: '', logoUrl: '', commissionRate: '', showPayout: false, monthlyGoal: '', lowStockThreshold: '5', active: true, reportEmails: '', reportToUsers: true };
+
+/** Separa la lista de correos (por comas, espacios, punto y coma o saltos de línea) y quita repetidos. */
+const parseEmails = (text: string) => [...new Set(text.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean))];
+const looksLikeEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 export default function Brands() {
   const qc = useQueryClient();
@@ -20,15 +24,20 @@ export default function Brands() {
     id: b.id, name: b.name, tnBrandName: b.tnBrandName, contactName: b.contactName ?? '', contactEmail: b.contactEmail ?? '', description: b.description ?? '',
     logoUrl: b.logoUrl ?? '', commissionRate: b.commissionRate === null ? '' : String(b.commissionRate * 100), showPayout: b.showPayout,
     monthlyGoal: b.monthlyGoal === null ? '' : String(b.monthlyGoal), lowStockThreshold: String(b.lowStockThreshold), active: b.active,
+    reportEmails: (b.reportEmails ?? []).join(', '), reportToUsers: b.reportToUsers ?? true,
   });
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (!draft) return;
+    const reportEmails = parseEmails(draft.reportEmails);
+    const bad = reportEmails.filter((em) => !looksLikeEmail(em));
+    if (bad.length) { setError(`Revisa estos correos del reporte semanal: ${bad.join(', ')}`); return; }
     const body = {
       name: draft.name, tnBrandName: draft.tnBrandName, contactName: draft.contactName || null, contactEmail: draft.contactEmail || null,
       description: draft.description || null, logoUrl: draft.logoUrl || null,
       commissionRate: draft.commissionRate === '' ? null : Number(draft.commissionRate) / 100, showPayout: draft.showPayout,
       monthlyGoal: draft.monthlyGoal === '' ? null : Number(draft.monthlyGoal), lowStockThreshold: Number(draft.lowStockThreshold || 5), active: draft.active,
+      reportEmails, reportToUsers: draft.reportToUsers,
     };
     try {
       if (draft.id) await patch(`/admin/brands/${draft.id}`, body); else await post('/admin/brands', body);
@@ -55,10 +64,10 @@ export default function Brands() {
       <Card title="Marcas" action={<Button onClick={() => setDraft({ ...empty })}><Plus size={16} /> Nueva marca</Button>}>
         {!brands.data ? <Spinner /> : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-[14px]">
+            <table className="w-full min-w-[780px] text-[14px]">
               <thead><tr className="border-b border-line text-left text-[12px] text-muted">
                 <th className="py-2 pr-3 font-medium">Marca</th><th className="py-2 pr-3 font-medium">Valor en Tienda Nube</th><th className="py-2 pr-3 text-right font-medium">Productos</th>
-                <th className="py-2 pr-3 text-right font-medium">Usuarios</th><th className="py-2 pr-3 font-medium">Comisión</th><th className="py-2 pr-3 font-medium">Meta mensual</th><th className="py-2" />
+                <th className="py-2 pr-3 text-right font-medium">Usuarios</th><th className="py-2 pr-3 font-medium">Comisión</th><th className="py-2 pr-3 font-medium">Meta mensual</th><th className="py-2 pr-3 font-medium">Reporte semanal</th><th className="py-2" />
               </tr></thead>
               <tbody>
                 {brands.data.map((b) => (
@@ -69,6 +78,7 @@ export default function Brands() {
                     <td className="tnum py-2.5 pr-3 text-right">{num(b.users ?? 0)}</td>
                     <td className="py-2.5 pr-3">{b.commissionRate === null ? '—' : `${pct(b.commissionRate, 1)}${b.showPayout ? ' · visible' : ' · oculta'}`}</td>
                     <td className="py-2.5 pr-3">{b.monthlyGoal ? money(b.monthlyGoal) : '—'}</td>
+                    <td className="py-2.5 pr-3">{b.reportRecipients ? `${num(b.reportRecipients)} destinatario(s)` : <span className="text-muted">Nadie lo recibe</span>}</td>
                     <td className="py-2.5 text-right"><Button variant="ghost" onClick={() => edit(b)} aria-label={`Editar ${b.name}`}><Pencil size={15} /></Button></td>
                   </tr>
                 ))}
@@ -93,7 +103,7 @@ export default function Brands() {
               <input id="b-contact" className={inputCls} value={draft.contactName} onChange={set('contactName')} placeholder="Ej. Ana López" />
             </Field>
             <Field label="Email del contacto" htmlFor="b-email" hint="Opcional."
-              help={<>El correo de esa persona, para tenerlo a mano; aparece en el perfil de la marca. No da acceso al panel ni recibe el reporte semanal: para eso, crea un usuario en <strong>Usuarios</strong>.</>}>
+              help={<>El correo de esa persona, para tenerlo a mano; aparece en el perfil de la marca. No da acceso al panel ni recibe el reporte semanal por sí solo: para eso, agrégalo abajo en <strong>Reporte semanal</strong> o crea un usuario en <strong>Usuarios</strong>.</>}>
               <input id="b-email" type="email" className={inputCls} value={draft.contactEmail} onChange={set('contactEmail')} placeholder="nombre@marca.com" />
             </Field>
             <Field label="Logo (enlace a la imagen)" htmlFor="b-logo" hint="Opcional. Debe empezar con https://"
@@ -122,6 +132,16 @@ export default function Brands() {
               <CheckField id="b-active" label="Marca activa" checked={draft.active} onChange={set('active')}
                 help="Mientras esté activa, los usuarios de esta marca pueden entrar a su panel. Si la desactivas, pierden el acceso, pero no se borra ningún dato y puedes reactivarla cuando quieras." />
             </div>
+            <fieldset className="space-y-3 border-t border-line pt-4 sm:col-span-2">
+              <legend className="sr-only">Reporte semanal</legend>
+              <p className="text-[15px] font-semibold">Reporte semanal por correo</p>
+              <Field label="Correos que reciben el reporte" htmlFor="b-report" hint="Uno o varios, separados por comas o en líneas distintas."
+                help={<>Cada lunes a las 9:00 se envía a estos correos un resumen de la semana de esta marca: venta neta, pedidos, más vendidos, avance de la meta y stock bajo. No necesitan usuario ni acceso al panel. Todos van en el mismo correo, así que cada persona ve quiénes más lo reciben.</>}>
+                <textarea id="b-report" className={`${inputCls} py-2`} rows={2} value={draft.reportEmails} onChange={set('reportEmails')} placeholder="ceo@marca.com, ventas@marca.com" />
+              </Field>
+              <CheckField id="b-report-users" label="Enviarlo también a los usuarios de la marca" checked={draft.reportToUsers} onChange={set('reportToUsers')}
+                help="Si está activada, cada usuario activo de esta marca (los que entran al panel) también recibe el reporte, aunque no esté en la lista de arriba. Nadie lo recibe dos veces." />
+            </fieldset>
             {error && <p className="text-[14px] text-down sm:col-span-2" role="alert">{error}</p>}
             <div className="flex gap-2 sm:col-span-2"><Button type="submit">Guardar</Button><Button type="button" variant="ghost" onClick={() => setDraft(null)}>Cancelar</Button></div>
           </form>
