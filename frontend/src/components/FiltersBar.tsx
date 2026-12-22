@@ -1,0 +1,57 @@
+import { useQuery } from '@tanstack/react-query';
+import { CalendarDays, Filter, MapPin } from 'lucide-react';
+import { get } from '../api/client';
+import { PRESETS, useFilters, type Preset, type StatusFilter } from '../lib/session';
+import { shortDate } from '../lib/format';
+
+const STATUS: { id: StatusFilter; label: string }[] = [
+  { id: 'confirmed', label: 'Ventas pagadas' },
+  { id: 'pending', label: 'Pendientes de pago' },
+  { id: 'cancelled', label: 'Canceladas / reembolsadas' },
+  { id: 'all', label: 'Todos los pedidos' },
+];
+
+const sel = 'min-h-[40px] rounded-lg border border-line bg-surface pl-8 pr-2 text-[14px] text-ink';
+
+export function FiltersBar() {
+  const { f, set, params } = useFilters();
+  const provinces = useQuery({
+    queryKey: ['provinces', params.brandId],
+    queryFn: () => get<string[]>('/dashboard/provinces', { brandId: params.brandId }),
+    staleTime: 300_000,
+  });
+  return (
+    <div className="flex flex-1 flex-wrap items-center gap-2">
+      <div className="relative">
+        <CalendarDays size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
+        <select aria-label="Período" value={f.preset} onChange={(e) => set({ preset: e.target.value as Preset })} className={sel}>
+          {PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select>
+      </div>
+      {f.preset === 'custom' ? (
+        <div className="flex items-center gap-1.5">
+          <input type="date" aria-label="Desde" value={f.from} max={f.to} onChange={(e) => e.target.value && set({ from: e.target.value })}
+            className="min-h-[40px] rounded-lg border border-line bg-surface px-2 text-[14px]" />
+          <span className="text-muted">–</span>
+          <input type="date" aria-label="Hasta" value={f.to} min={f.from} onChange={(e) => e.target.value && set({ to: e.target.value })}
+            className="min-h-[40px] rounded-lg border border-line bg-surface px-2 text-[14px]" />
+        </div>
+      ) : (
+        <span className="hidden text-[13px] text-muted sm:inline">{shortDate(f.from, true)} – {shortDate(f.to, true)}</span>
+      )}
+      <div className="relative">
+        <Filter size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
+        <select aria-label="Estado de los pedidos" value={f.status} onChange={(e) => set({ status: e.target.value as StatusFilter })} className={sel}>
+          {STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </select>
+      </div>
+      <div className="relative">
+        <MapPin size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
+        <select aria-label="Estado de envío" value={f.province} onChange={(e) => set({ province: e.target.value })} className={`${sel} max-w-[190px]`}>
+          <option value="">Todo México</option>
+          {(provinces.data ?? []).map((p) => <option key={p} value={p}>{p}</option>)}
+        </select>
+      </div>
+    </div>
+  );
+}

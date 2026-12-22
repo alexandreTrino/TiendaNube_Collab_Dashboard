@@ -1,0 +1,7 @@
+node_modules
+**/node_modules
+**/dist
+frontend/dist-demo
+.env
+.git
+*.log

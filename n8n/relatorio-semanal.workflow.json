@@ -1,0 +1,120 @@
+{
+  "name": "Collab Dashboard - Reporte semanal a marcas",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "id": "a1",
+      "name": "Lunes 9:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://dashboard.paradisemx.shop/api/internal/weekly-report",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Key",
+              "value": "PEGA_AQUI_TU_INTERNAL_API_KEY"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a2",
+      "name": "Datos de la semana",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const fmt = (n) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 }).format(n || 0);\nconst pct = (a, b) => (b ? `${a >= b ? '+' : ''}${(((a - b) / b) * 100).toFixed(0)}%` : 'sin comparación');\nconst esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\nconst out = [];\nconst report = $input.first().json;\nfor (const b of report.brands) {\n  if (!b.recipients.length) continue;\n  const c = b.current, p = b.previous;\n  const top = b.topProducts.map((t) => `<li>${esc(t.name)}: ${t.units} u. · ${fmt(t.revenue)}</li>`).join('') || '<li>Sin ventas esta semana</li>';\n  const low = b.lowStock.length ? `<p><b>Stock bajo:</b> ${b.lowStock.map((s) => esc(s.product) + (s.variant ? ' (' + esc(s.variant) + ')' : '') + ': ' + s.stock + ' u.').join(', ')}</p>` : '';\n  const goal = b.goal ? `<p>Meta del mes: ${fmt(b.goal.monthToDate)} de ${fmt(b.goal.goal)} (${Math.round(b.goal.progress * 100)}%).</p>` : '';\n  const html = `<div style=\"font-family:Arial,sans-serif;max-width:560px\"><h2 style=\"color:#0f3d2e\">${esc(b.brand.name)}: tu semana en Paradise</h2><p>Del ${report.from} al ${report.to}</p><p style=\"font-size:28px;margin:8px 0\"><b>${fmt(c.revenue)}</b> de venta neta (${pct(c.revenue, p.revenue)} vs. semana anterior)</p><p>${c.orders} pedidos · ${c.units} unidades · ticket promedio ${fmt(c.avgTicket)}</p>${goal}<p><b>Más vendidos</b></p><ul>${top}</ul>${low}<p><a href=\"${b.dashboardUrl}\" style=\"background:#0f3d2e;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none\">Ver el dashboard</a></p></div>`;\n  out.push({ json: { to: b.recipients.map((r) => r.email).join(','), subject: `${b.brand.name} · ${fmt(c.revenue)} vendidos esta semana en Paradise`, html } });\n}\nreturn out;"
+      },
+      "id": "a3",
+      "name": "Armar correo por marca",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "reportes@paradisemx.shop",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "a4",
+      "name": "Enviar correo",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Lunes 9:00": {
+      "main": [
+        [
+          {
+            "node": "Datos de la semana",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Datos de la semana": {
+      "main": [
+        [
+          {
+            "node": "Armar correo por marca",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar correo por marca": {
+      "main": [
+        [
+          {
+            "node": "Enviar correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "America/Mexico_City"
+  }
+}

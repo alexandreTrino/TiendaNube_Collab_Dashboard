@@ -1,0 +1,52 @@
+# Producción en la VPS de Hostinger.
+#   1) cp .env.example .env  (y completar)
+#   2) docker compose up -d --build
+# La app queda en 127.0.0.1:3000; publícala con el proxy HTTPS (ver README: Traefik del n8n o Caddy).
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: collab
+      POSTGRES_USER: collab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en .env}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U collab -d collab"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://collab:${POSTGRES_PASSWORD}@db:5432/collab
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # Opcional: solo si la VPS NO tiene ya un proxy HTTPS (Traefik del n8n).
+  # Se activa con: docker compose --profile caddy up -d
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["caddy"]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    environment:
+      DASHBOARD_DOMAIN: ${DASHBOARD_DOMAIN}
+    depends_on: [app]
+
+volumes:
+  dbdata:
+  caddy_data:

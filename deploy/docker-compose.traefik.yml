@@ -1,0 +1,22 @@
+# Úsalo si la VPS ya tiene Traefik (plantilla "n8n" de Hostinger o el proyecto Traefik del Docker Manager).
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.traefik.yml up -d --build
+# La red, el certresolver y el entrypoint se toman del .env (TRAEFIK_NETWORK, TRAEFIK_CERTRESOLVER,
+# TRAEFIK_ENTRYPOINT). Para descubrirlos, mira las etiquetas y redes del contenedor de n8n:
+#   docker inspect <contenedor-n8n> --format '{{range $k,$v := .Config.Labels}}{{println $k "=" $v}}{{end}}' | grep traefik
+#   docker inspect <contenedor-n8n> --format '{{range $k,$v := .NetworkSettings.Networks}}{{println $k}}{{end}}'
+services:
+  app:
+    networks: [default, traefik]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:-root_default}
+      - traefik.http.routers.collab.rule=Host(`${DASHBOARD_DOMAIN}`)
+      - traefik.http.routers.collab.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.collab.tls=true
+      - traefik.http.routers.collab.tls.certresolver=${TRAEFIK_CERTRESOLVER:-mytlschallenge}
+      - traefik.http.services.collab.loadbalancer.server.port=3000
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-root_default}

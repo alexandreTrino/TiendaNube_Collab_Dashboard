@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f3f6f2, #0b120f);
+  --surface: light-dark(#ffffff, #131c18);
+  --surface-2: light-dark(#f7faf6, #18231e);
+  --ink: light-dark(#13201a, #e9f1eb);
+  --muted: light-dark(#5a6b62, #9fb2a8);
+  --line: light-dark(#e2e9e3, #25332c);
+  --grid: light-dark(#e9eee9, #22302a);
+  --brand: #0f3d2e;            /* verde botánico profundo */
+  --brand-ink: #eaf7ee;
+  --brand-soft: light-dark(#e3f2e7, #18382b);
+  --leaf: #b9f0c8;
+  --accent: light-dark(#e8613c, #ff8a65); /* papaya */
+  --series-1: light-dark(#1d7a57, #3fbf8a);
+  --series-prev: light-dark(#a3b0a9, #5e6f66);
+  --up: light-dark(#0b6b2c, #5fd18a);
+  --down: light-dark(#b3261e, #ff8a80);
+  --warn: #fbb315;
+  --critical: #dc3c3d;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+@theme {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-leaf: var(--leaf);
+  --color-accent: var(--accent);
+  --color-series: var(--series-1);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Inter Tight", "Inter", system-ui, sans-serif;
+}
+
+* { min-width: 0; }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tnum { font-variant-numeric: tabular-nums; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+input, select, textarea { font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
