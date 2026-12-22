@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, CircleSlash, Infinity as InfinityIcon, Loader2, Minus } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, CheckCircle2, CircleHelp, CircleSlash, Infinity as InfinityIcon, Loader2, Minus } from 'lucide-react';
 import { pct } from '../lib/format';
 
 export function Card({ title, subtitle, action, children, className = '' }: { title?: ReactNode; subtitle?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
@@ -85,13 +85,71 @@ export function Button({ children, variant = 'primary', className = '', ...rest 
   return <button className={`${base} ${v} ${className}`} {...rest}>{children}</button>;
 }
 
-export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+/**
+ * Ícono de ayuda con una explicación que aparece al pasar el mouse, al enfocarlo con el teclado
+ * o al tocarlo en el celular. Se coloca dentro de un contenedor con `relative`.
+ */
+export function HelpTip({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
   return (
-    <label className="block">
-      <span className="mb-1 block text-[13px] font-medium text-muted">{label}</span>
+    <>
+      <button
+        type="button"
+        aria-label={`Más información: ${label}`}
+        aria-describedby={open ? id : undefined}
+        // Solo el mouse abre y cierra al pasar: en pantallas táctiles el navegador simula una salida justo después del toque.
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') setOpen(true); }}
+        onPointerLeave={(e) => { if (e.pointerType === 'mouse') setOpen(false); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onClick={() => setOpen(true)}
+        onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}
+        className="-my-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:text-ink focus-visible:text-ink"
+      >
+        <CircleHelp size={15} aria-hidden="true" />
+      </button>
+      {open && (
+        <span role="tooltip" id={id} className="absolute left-0 top-7 z-30 w-max max-w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-[13px] font-normal leading-snug text-ink shadow-lg sm:max-w-[360px]">
+          {children}
+        </span>
+      )}
+    </>
+  );
+}
+
+export function Field({ label, children, hint, help, htmlFor }: { label: string; children: ReactNode; hint?: string; help?: ReactNode; htmlFor?: string }) {
+  if (!help) {
+    return (
+      <label className="block">
+        <span className="mb-1 block text-[13px] font-medium text-muted">{label}</span>
+        {children}
+        {hint && <span className="mt-1 block text-[12px] text-muted">{hint}</span>}
+      </label>
+    );
+  }
+  // Con ayuda, el botón queda fuera de la etiqueta para que la etiqueta siga apuntando al campo.
+  return (
+    <div className="relative">
+      <div className="mb-1 flex items-center gap-1">
+        <label htmlFor={htmlFor} className="text-[13px] font-medium text-muted">{label}</label>
+        <HelpTip label={label}>{help}</HelpTip>
+      </div>
       {children}
       {hint && <span className="mt-1 block text-[12px] text-muted">{hint}</span>}
-    </label>
+    </div>
+  );
+}
+
+/** Casilla con texto y, opcionalmente, ayuda. */
+export function CheckField({ label, help, checked, onChange, id }: { label: string; help?: ReactNode; checked: boolean; onChange: React.ChangeEventHandler<HTMLInputElement>; id: string }) {
+  return (
+    <div className="relative flex items-center gap-1">
+      <label htmlFor={id} className="flex min-h-[32px] items-center gap-2 text-[14px]">
+        <input id={id} type="checkbox" checked={checked} onChange={onChange} className="h-4 w-4" /> {label}
+      </label>
+      {help && <HelpTip label={label}>{help}</HelpTip>}
+    </div>
   );
 }
 

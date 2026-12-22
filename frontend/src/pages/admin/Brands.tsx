@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus } from 'lucide-react';
 import { get, patch, post } from '../../api/client';
 import type { AdminBrand } from '../../api/types';
-import { Button, Card, ErrorBox, Field, PageTitle, Spinner, inputCls } from '../../components/ui';
+import { Button, Card, CheckField, ErrorBox, Field, PageTitle, Spinner, inputCls } from '../../components/ui';
 import { money, num, pct } from '../../lib/format';
 
 type Draft = { id?: number; name: string; tnBrandName: string; contactName: string; contactEmail: string; description: string; logoUrl: string; commissionRate: string; showPayout: boolean; monthlyGoal: string; lowStockThreshold: string; active: boolean };
@@ -80,18 +80,47 @@ export default function Brands() {
       {draft && (
         <Card title={draft.id ? `Editar ${draft.name}` : 'Nueva marca'}>
           <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
-            <Field label="Nombre visible"><input id="b-name" className={inputCls} value={draft.name} onChange={set('name')} required /></Field>
-            <Field label="Valor del campo “Marca” en Tienda Nube" hint="Se compara sin distinguir mayúsculas"><input id="b-tn" className={inputCls} value={draft.tnBrandName} onChange={set('tnBrandName')} required /></Field>
-            <Field label="Contacto"><input id="b-contact" className={inputCls} value={draft.contactName} onChange={set('contactName')} /></Field>
-            <Field label="Email de contacto"><input id="b-email" type="email" className={inputCls} value={draft.contactEmail} onChange={set('contactEmail')} /></Field>
-            <Field label="URL del logo (https)"><input id="b-logo" className={inputCls} value={draft.logoUrl} onChange={set('logoUrl')} /></Field>
-            <Field label="Meta mensual de venta neta (MXN)"><input id="b-goal" type="number" min={0} className={inputCls} value={draft.monthlyGoal} onChange={set('monthlyGoal')} /></Field>
-            <Field label="Comisión Paradise (%)"><input id="b-comm" type="number" min={0} max={100} step="0.1" className={inputCls} value={draft.commissionRate} onChange={set('commissionRate')} /></Field>
-            <Field label="Alerta de stock bajo (unidades)"><input id="b-stock" type="number" min={0} className={inputCls} value={draft.lowStockThreshold} onChange={set('lowStockThreshold')} /></Field>
-            <Field label="Descripción"><textarea id="b-desc" className={`${inputCls} py-2`} rows={2} value={draft.description} onChange={set('description')} /></Field>
-            <div className="space-y-2 pt-5">
-              <label className="flex items-center gap-2 text-[14px]"><input id="b-payout" type="checkbox" checked={draft.showPayout} onChange={set('showPayout')} className="h-4 w-4" /> Mostrar comisión y liquidación estimada a la marca</label>
-              <label className="flex items-center gap-2 text-[14px]"><input id="b-active" type="checkbox" checked={draft.active} onChange={set('active')} className="h-4 w-4" /> Marca activa (sus usuarios pueden entrar)</label>
+            <Field label="Nombre de la marca" htmlFor="b-name" hint="Así aparece en el panel de la marca."
+              help="El nombre que la marca ve en su panel, en su perfil y en el correo semanal. Escríbelo como quieras que se lea: con mayúsculas, acentos o espacios.">
+              <input id="b-name" className={inputCls} value={draft.name} onChange={set('name')} placeholder="Ej. We Flow" required />
+            </Field>
+            <Field label="Marca en Tienda Nube" htmlFor="b-tn" hint="Igual que en el campo “Marca” de tus productos."
+              help={<>Es lo que une esta marca con sus productos: cada producto cuyo campo “Marca” en Tienda Nube tenga este texto se cuenta para ella. Las mayúsculas no importan, pero las letras y los espacios sí: “Paradise” y “Paradise MX” son marcas distintas.</>}>
+              <input id="b-tn" className={inputCls} value={draft.tnBrandName} onChange={set('tnBrandName')} placeholder="Ej. We Flow" required />
+            </Field>
+            <Field label="Persona de contacto" htmlFor="b-contact" hint="Opcional."
+              help="El responsable de la marca, por ejemplo su CEO. Es solo informativo: aparece en el perfil de la marca.">
+              <input id="b-contact" className={inputCls} value={draft.contactName} onChange={set('contactName')} placeholder="Ej. Ana López" />
+            </Field>
+            <Field label="Email del contacto" htmlFor="b-email" hint="Opcional."
+              help={<>El correo de esa persona, para tenerlo a mano; aparece en el perfil de la marca. No da acceso al panel ni recibe el reporte semanal: para eso, crea un usuario en <strong>Usuarios</strong>.</>}>
+              <input id="b-email" type="email" className={inputCls} value={draft.contactEmail} onChange={set('contactEmail')} placeholder="nombre@marca.com" />
+            </Field>
+            <Field label="Logo (enlace a la imagen)" htmlFor="b-logo" hint="Opcional. Debe empezar con https://"
+              help={<>Enlace directo a una imagen del logo, de preferencia cuadrada (PNG o JPG). Aparece en el perfil de la marca; si lo dejas vacío, se muestran sus iniciales. Tip: abre el logo en tu tienda, haz clic derecho › “Copiar dirección de imagen” y pégalo aquí.</>}>
+              <input id="b-logo" type="url" className={inputCls} value={draft.logoUrl} onChange={set('logoUrl')} placeholder="https://…/logo.png" />
+            </Field>
+            <Field label="Meta de ventas del mes (MXN)" htmlFor="b-goal" hint="Opcional. En venta neta."
+              help={<>Cuánto se espera que la marca venda cada mes, en pesos. En su panel aparece una barra con lo vendido en el mes, el avance y una proyección al cierre. Se mide en <strong>venta neta</strong>: el precio de los productos menos los descuentos, sin contar el envío. Déjala vacía si no quieres mostrar una meta.</>}>
+              <input id="b-goal" type="number" min={0} className={inputCls} value={draft.monthlyGoal} onChange={set('monthlyGoal')} placeholder="Ej. 50000" />
+            </Field>
+            <Field label="Comisión de Paradise (%)" htmlFor="b-comm" hint="Opcional. Porcentaje sobre la venta neta."
+              help="El porcentaje de cada venta de esta marca que le corresponde a Paradise. Con él se calcula la liquidación estimada, es decir, lo que le toca a la marca. La marca solo lo ve si activas la casilla “La marca ve su comisión y liquidación”.">
+              <input id="b-comm" type="number" min={0} max={100} step="0.1" className={inputCls} value={draft.commissionRate} onChange={set('commissionRate')} placeholder="Ej. 35" />
+            </Field>
+            <Field label="Aviso de stock bajo (unidades)" htmlFor="b-stock" hint="Si lo dejas vacío, se usa 5."
+              help="Cuando a un producto o variante le quedan estas unidades o menos, el panel de la marca lo marca como “stock bajo” para que sepa que hay que reponer. También se marca si, al ritmo de ventas actual, alcanza para menos de 14 días.">
+              <input id="b-stock" type="number" min={0} className={inputCls} value={draft.lowStockThreshold} onChange={set('lowStockThreshold')} placeholder="5" />
+            </Field>
+            <Field label="Descripción corta" htmlFor="b-desc" hint="Opcional."
+              help="Una frase sobre la marca que aparece bajo su nombre, en su perfil. Si la dejas vacía, dice “Marca colaboradora de Paradise MX”.">
+              <textarea id="b-desc" className={`${inputCls} py-2`} rows={2} value={draft.description} onChange={set('description')} placeholder="Ej. Cuidado personal natural y vegano" />
+            </Field>
+            <div className="space-y-2 sm:pt-6">
+              <CheckField id="b-payout" label="La marca ve su comisión y liquidación" checked={draft.showPayout} onChange={set('showPayout')}
+                help="Si la activas, la marca ve en su panel la comisión de Paradise y cuánto le corresponde a ella (estimado) en cada período. Si está apagada, solo los administradores lo ven." />
+              <CheckField id="b-active" label="Marca activa" checked={draft.active} onChange={set('active')}
+                help="Mientras esté activa, los usuarios de esta marca pueden entrar a su panel. Si la desactivas, pierden el acceso, pero no se borra ningún dato y puedes reactivarla cuando quieras." />
             </div>
             {error && <p className="text-[14px] text-down sm:col-span-2" role="alert">{error}</p>}
             <div className="flex gap-2 sm:col-span-2"><Button type="submit">Guardar</Button><Button type="button" variant="ghost" onClick={() => setDraft(null)}>Cancelar</Button></div>
