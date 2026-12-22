@@ -58,4 +58,6 @@ export interface SyncStatus {
   lastRun: { at: string; mode: string; products?: number; orders?: number; error: string | null } | null;
   counts: { orders: number; products: number; last_order: string | null };
   webhooks: { pending: number; last24h: number; last_received: string | null };
+  webhooksEnabled?: boolean;
+  syncIntervalMinutes?: number;
 }

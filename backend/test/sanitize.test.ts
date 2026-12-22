@@ -40,6 +40,11 @@ describe('sanitizeOrder', () => {
 
   it('sin costo de envío usa los campos de descuento', () => {
     expect(orderDiscount({ subtotal: '6000.00', discount: '600.00', total: '5400.00' })).toBe(600);
+    // Cupón y medio de pago por separado, más una promoción; sin contar dos veces.
+    expect(orderDiscount({
+      subtotal: '1000.00', discount: '150.00', discount_coupon: '100.00', discount_gateway: '50.00',
+      promotional_discount: { total_discount_amount: '20.00' }, total: '830.00',
+    })).toBe(170);
   });
 });
 

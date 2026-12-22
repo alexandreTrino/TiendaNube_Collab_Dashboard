@@ -3,7 +3,7 @@ import { config } from '../config.js';
 import { pool, query, tx } from '../db/pool.js';
 import { getClient, TnClient } from './client.js';
 import {
-  ORDER_FIELDS, PRODUCT_FIELDS, sanitizeOrder, sanitizeProduct,
+  PRODUCT_FIELDS, sanitizeOrder, sanitizeProduct,
   type OrderItemRow, type OrderRow, type ProductRow, type VariantRow,
 } from './sanitize.js';
 
@@ -129,7 +129,7 @@ export async function saveRawOrder(raw: any) {
 
 async function pullOrders(client: TnClient, params: Record<string, string>) {
   let n = 0;
-  for await (const raw of client.paginate('/orders', { status: 'any', fields: ORDER_FIELDS, ...params })) {
+  for await (const raw of client.paginate('/orders', { status: 'any', ...params })) {
     await saveRawOrder(raw);
     n++;
   }
@@ -164,7 +164,7 @@ export async function incrementalOrders(client: TnClient) {
 }
 
 export async function syncOrderById(client: TnClient, id: number) {
-  const { data } = await client.get(`/orders/${id}`, { fields: ORDER_FIELDS });
+  const { data } = await client.get(`/orders/${id}`);
   if (data && !Array.isArray(data)) await saveRawOrder(data);
 }
 

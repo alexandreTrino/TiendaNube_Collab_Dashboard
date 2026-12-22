@@ -14,9 +14,15 @@ export default function Sync() {
   if (q.error) return <ErrorBox error={q.error} />;
   if (!q.data) return <Spinner />;
   const s = q.data;
+  const every = s.syncIntervalMinutes ?? 15;
+  const hooksOn = s.webhooksEnabled ?? false;
   return (
     <div className="space-y-5">
-      <PageTitle title="Sincronización con Tienda Nube">Los pedidos llegan al instante por webhooks y, además, cada 15 minutos se revisan los cambios.</PageTitle>
+      <PageTitle title="Sincronización con Tienda Nube">
+        {hooksOn
+          ? `Los pedidos llegan al instante por webhooks y, además, cada ${every} minutos se revisan los cambios.`
+          : `Cada ${every} minutos se revisan los pedidos y productos nuevos o modificados. Para verlos antes, usa “Sincronizar ahora”.`}
+      </PageTitle>
       <div className="grid gap-4 md:grid-cols-3">
         <Card title="Conexión">
           {s.connected ? <p className="flex items-center gap-2 text-up"><CheckCircle2 size={18} /> Tienda conectada</p> : <p className="flex items-center gap-2 text-down"><CircleAlert size={18} /> Sin conectar</p>}
@@ -26,10 +32,17 @@ export default function Sync() {
           <p className="font-display text-[26px] font-semibold">{num(s.counts.orders)} <span className="text-[14px] font-normal text-muted">pedidos</span></p>
           <p className="text-[14px] text-muted">{num(s.counts.products)} productos · último pedido {s.counts.last_order ? dateTime(s.counts.last_order) : '—'}</p>
         </Card>
-        <Card title="Webhooks">
-          <p className="font-display text-[26px] font-semibold">{num(s.webhooks.last24h)} <span className="text-[14px] font-normal text-muted">en 24 h</span></p>
-          <p className="text-[14px] text-muted">{s.webhooks.pending} pendiente(s) · último {s.webhooks.last_received ? dateTime(s.webhooks.last_received) : '—'}</p>
-        </Card>
+        {hooksOn ? (
+          <Card title="Webhooks">
+            <p className="font-display text-[26px] font-semibold">{num(s.webhooks.last24h)} <span className="text-[14px] font-normal text-muted">en 24 h</span></p>
+            <p className="text-[14px] text-muted">{s.webhooks.pending} pendiente(s) · último {s.webhooks.last_received ? dateTime(s.webhooks.last_received) : '—'}</p>
+          </Card>
+        ) : (
+          <Card title="Actualización automática">
+            <p className="font-display text-[26px] font-semibold">cada {every} <span className="text-[14px] font-normal text-muted">min</span></p>
+            <p className="text-[14px] text-muted">Las actualizaciones al instante (webhooks) requieren la app de socios de Tienda Nube.</p>
+          </Card>
+        )}
       </div>
       <Card title="Última ejecución">
         {s.lastRun ? (
@@ -38,7 +51,7 @@ export default function Sync() {
         <div className="mt-4 flex flex-wrap gap-2">
           <Button onClick={() => run('incremental')}><RefreshCw size={16} /> Sincronizar ahora</Button>
           <Button variant="ghost" onClick={() => run('full')}>Recargar todo el histórico</Button>
-          <Button variant="ghost" onClick={hooks}><Webhook size={16} /> Registrar webhooks</Button>
+          {hooksOn && <Button variant="ghost" onClick={hooks}><Webhook size={16} /> Registrar webhooks</Button>}
         </div>
         {msg && <p className="mt-3 text-[13px] text-muted" role="status">{msg}</p>}
       </Card>

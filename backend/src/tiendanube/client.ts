@@ -25,6 +25,26 @@ export class TnApiError extends Error {
   }
 }
 
+/** Campos que la API rechazó en el parámetro `fields`: se quitan de las llamadas siguientes. */
+const rejectedFields = new Set<string>();
+
+/** Lee los campos de un error "Invalid fields for this resource: a, b". */
+export function invalidFieldsIn(body: string): string[] {
+  const m = body.match(/invalid fields for this resource:\s*([^"}\n]+)/i);
+  return m ? m[1].split(',').map((f) => f.trim()).filter(Boolean) : [];
+}
+
+function withoutRejectedFields(url: string): string {
+  if (!rejectedFields.size) return url;
+  const u = new URL(url);
+  const fields = u.searchParams.get('fields');
+  if (!fields) return url;
+  const kept = fields.split(',').map((f) => f.trim()).filter((f) => f && !rejectedFields.has(f));
+  if (kept.length) u.searchParams.set('fields', kept.join(','));
+  else u.searchParams.delete('fields');
+  return u.toString();
+}
+
 export class TnClient {
   constructor(private creds: TnCredentials, private fetchImpl: typeof fetch = fetch) {}
 
@@ -35,7 +55,7 @@ export class TnClient {
   }
 
   async request<T = any>(method: string, pathOrUrl: string, opts: { params?: Record<string, any>; body?: unknown } = {}) {
-    const url = pathOrUrl.startsWith('http') ? pathOrUrl : this.url(pathOrUrl, opts.params);
+    let url = withoutRejectedFields(pathOrUrl.startsWith('http') ? pathOrUrl : this.url(pathOrUrl, opts.params));
     for (let attempt = 0; attempt < 6; attempt++) {
       const res = await this.fetchImpl(url, {
         method,
@@ -57,7 +77,18 @@ export class TnClient {
       const text = await res.text();
       // Una lista vacía o una página fuera de rango responde 404 "Last page is 0".
       if (res.status === 404 && /last page/i.test(text)) return { data: [] as unknown as T, headers: res.headers };
-      if (!res.ok) throw new TnApiError(res.status, text, url);
+      if (!res.ok) {
+        // Si la API no acepta algún campo de `fields`, se quita y se repite la llamada.
+        const bad = new URL(url).searchParams.has('fields') ? invalidFieldsIn(text).filter((f) => !rejectedFields.has(f)) : [];
+        if (bad.length) {
+          bad.forEach((f) => rejectedFields.add(f));
+          console.warn(`[tiendanube] la API no acepta estos campos en "fields" y se omiten: ${bad.join(', ')}`);
+          url = withoutRejectedFields(url);
+          attempt--;
+          continue;
+        }
+        throw new TnApiError(res.status, text, url);
+      }
       const remaining = Number(res.headers.get('x-rate-limit-remaining') ?? 40);
       if (remaining < 5) await sleep(600);
       return { data: (text ? JSON.parse(text) : null) as T, headers: res.headers };

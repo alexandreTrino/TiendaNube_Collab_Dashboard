@@ -130,7 +130,9 @@ export function orderDiscount(o: any): number {
     // Lo más fiable: lo que faltó pagar respecto a productos + envío.
     d = subtotal + num(o.shipping_cost_customer) - total;
   } else {
-    d = num(o.discount) + num(o.promotional_discount?.total_discount_amount);
+    // Sin el costo de envío: descuento del pedido (cupón + medio de pago) más el de promociones.
+    const base = Math.max(num(o.discount), num(o.discount_coupon) + num(o.discount_gateway));
+    d = base + num(o.promotional_discount?.total_discount_amount);
   }
   return Math.min(Math.max(round2(d), 0), subtotal);
 }
@@ -194,14 +196,14 @@ export function sanitizeOrder(o: any): { order: OrderRow; items: OrderItemRow[] 
   return { order, items };
 }
 
-/** Campos que se piden a la API (reduce la carga y evita traer datos que no usamos). */
-export const ORDER_FIELDS = [
-  'id', 'number', 'status', 'payment_status', 'currency', 'created_at', 'completed_at', 'updated_at',
-  'paid_at', 'cancelled_at', 'subtotal', 'discount', 'discount_coupon', 'discount_gateway',
-  'promotional_discount', 'shipping_cost_customer', 'total', 'shipping_address', 'billing_province',
-  'billing_city', 'storefront', 'coupon', 'products',
-].join(',');
+/*
+ * Los pedidos se piden completos, sin el parámetro `fields`: la API rechaza en ese filtro
+ * campos que sí devuelve en la respuesta completa (como shipping_cost_customer, que hace falta
+ * para calcular bien el descuento). Los datos del cliente nunca se guardan ni se registran:
+ * sanitizeOrder copia solo los campos de arriba, y las pruebas lo verifican.
+ */
 
+/** Campos que se piden a la API para los productos. */
 export const PRODUCT_FIELDS = [
   'id', 'name', 'brand', 'handle', 'images', 'published', 'created_at', 'updated_at', 'attributes', 'variants',
 ].join(',');

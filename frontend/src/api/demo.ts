@@ -263,7 +263,7 @@ function route(method: string, path: string, p: P, body: any): unknown {
     if (path.endsWith('/reset-password')) return { temporaryPassword: 'Demo-' + Math.random().toString(36).slice(2, 8) + '7a' };
     if (path.startsWith('/admin/users/')) { const u = users.find((x) => x.id === Number(path.split('/')[3]))!; Object.assign(u, body); return u; }
     if (path === '/admin/sync/status') return { connected: true, lastRun: { at: new Date(Date.now() - 4 * 60000).toISOString(), mode: 'incremental', products: data.products.length, orders: 3, error: null },
-      counts: { orders: data.orders.length, products: data.products.length, last_order: data.orders[data.orders.length - 1].createdAt }, webhooks: { pending: 0, last24h: 14, last_received: new Date(Date.now() - 50 * 60000).toISOString() } };
+      counts: { orders: data.orders.length, products: data.products.length, last_order: data.orders[data.orders.length - 1].createdAt }, webhooks: { pending: 0, last24h: 14, last_received: new Date(Date.now() - 50 * 60000).toISOString() }, webhooksEnabled: true, syncIntervalMinutes: 15 };
     if (path === '/admin/sync/run') return { started: true };
     if (path === '/admin/sync/webhooks') return { url: 'https://dashboard.paradisemx.shop/webhooks/tiendanube', created: [], existing: ['order/created', 'order/paid'] };
   }

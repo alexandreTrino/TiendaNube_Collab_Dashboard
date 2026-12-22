@@ -5,6 +5,7 @@ import { query } from '../db/pool.js';
 import { audit, hashPassword, passwordProblems } from '../auth/session.js';
 import { getClient } from '../tiendanube/client.js';
 import { getState, reattributeBrands, registerWebhooks, runSync } from '../tiendanube/sync.js';
+import { config } from '../config.js';
 
 export const adminRouter = Router();
 
@@ -180,6 +181,9 @@ adminRouter.get('/sync/status', async (_req, res) => {
     lastRun, orders, products,
     counts: counts.rows[0],
     webhooks: webhooks.rows[0],
+    // Con el token de una aplicación a medida no hay webhooks: su firma requiere TN_CLIENT_SECRET.
+    webhooksEnabled: Boolean(config.tn.clientSecret),
+    syncIntervalMinutes: Math.max(config.syncIntervalMinutes, 5),
   });
 });
 
@@ -194,5 +198,8 @@ adminRouter.post('/sync/run', async (req, res) => {
 adminRouter.post('/sync/webhooks', async (req, res) => {
   const client = await getClient();
   if (!client) return res.status(400).json({ error: 'Primero conecta Tienda Nube' });
+  if (!config.tn.clientSecret) {
+    return res.status(400).json({ error: 'Los webhooks requieren la app de socios (TN_CLIENT_SECRET). Con el token de aplicación a medida los cambios se revisan cada pocos minutos.' });
+  }
   res.json(await registerWebhooks(client));
 });
