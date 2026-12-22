@@ -3,7 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import type { ProductDetail as PD } from '../api/types';
 import { BarList, TrendChart } from '../components/charts';
 import { Card, Delta, Empty, ErrorBox, Spinner, StockBadge } from '../components/ui';
-import { dateOnly, delta, money, num, num1 } from '../lib/format';
+import { dateOnly, delta, money, num, num1, stockText } from '../lib/format';
 import { useDash } from '../lib/session';
 import { Thumb } from './Products';
 
@@ -47,7 +47,7 @@ export default function ProductDetail() {
           <div className="space-y-3">
             <StockBadge level={level} />
             <dl className="grid grid-cols-2 gap-3 text-[14px]">
-              <div><dt className="text-muted">Stock actual</dt><dd className="font-display text-[24px] font-semibold">{d.stock.total === null ? '∞' : num(d.stock.total)}</dd></div>
+              <div><dt className="text-muted">Stock actual</dt><dd className="font-display text-[24px] font-semibold">{stockText(d.stock.total)}</dd></div>
               <div><dt className="text-muted">Cobertura</dt><dd className="font-display text-[24px] font-semibold">{d.stock.daysOfStock === null ? '—' : `${Math.round(d.stock.daysOfStock)} días`}</dd></div>
               <div><dt className="text-muted">Vendidas en 30 días</dt><dd className="font-medium">{num(d.stock.unitsLast30)}</dd></div>
               <div><dt className="text-muted">Ritmo diario</dt><dd className="font-medium">{num1(d.stock.velocityPerDay)} u./día</dd></div>
@@ -65,7 +65,7 @@ export default function ProductDetail() {
                 <li key={v.id} className="flex items-center justify-between gap-3 py-2 text-[14px]">
                   <span>
                     <span className="block">{v.label ?? 'Única'}</span>
-                    <span className="text-[12px] text-muted">{v.sku ?? 'Sin SKU'} · {money(v.price)} · stock {v.stock === null ? '∞' : num(v.stock)}</span>
+                    <span className="text-[12px] text-muted">{v.sku ?? 'Sin SKU'} · {money(v.price)} · stock {stockText(v.stock).toLowerCase()}</span>
                   </span>
                   <span className="tnum text-right"><span className="block font-medium">{num(v.units)} u.</span><span className="text-[12px] text-muted">{money(v.revenue)}</span></span>
                 </li>
