@@ -5,6 +5,7 @@ import { query } from '../db/pool.js';
 import { audit, hashPassword, passwordProblems } from '../auth/session.js';
 import { getClient } from '../tiendanube/client.js';
 import { contactPermissionsChanged, getState, reattributeBrands, registerWebhooks, runSync } from '../tiendanube/sync.js';
+import { feesSchema, getFees, saveFees } from '../services/costs.js';
 import { CONFIRMED } from '../services/metrics.js';
 import { config } from '../config.js';
 
@@ -31,6 +32,8 @@ const brandSchema = z.object({
   // Acceso a clientes, apagado mientras un admin no lo active: nivel 1 (panel) y nivel 2 (panel y datos personales).
   customersPanel: z.boolean().optional(),
   customersContact: z.boolean().optional(),
+  // La marca ve el detalle de gastos (descuentos, envíos y comisiones). Apagado por defecto.
+  showCosts: z.boolean().optional(),
 });
 
 /** El nivel 2 incluye el 1: dar los datos personales activa el panel, y quitar el panel quita los datos. */
@@ -53,7 +56,7 @@ const brandOut = (b: any) => ({
   contactName: b.contact_name, contactEmail: b.contact_email, commissionRate: b.commission_rate, showPayout: b.show_payout,
   monthlyGoal: b.monthly_goal, lowStockThreshold: b.low_stock_threshold, active: b.active,
   reportEmails: b.report_emails ?? [], reportToUsers: b.report_to_users ?? true,
-  customersPanel: b.customers_panel, customersContact: b.customers_contact,
+  customersPanel: b.customers_panel, customersContact: b.customers_contact, showCosts: b.show_costs,
   products: b.products ?? undefined, users: b.users ?? undefined, reportRecipients: b.report_recipients ?? undefined,
 });
 
@@ -84,12 +87,12 @@ adminRouter.post('/brands', async (req, res) => {
   const { rows } = await query(
     `INSERT INTO brands (name, slug, tn_brand_name, logo_url, description, contact_name, contact_email, commission_rate,
                          show_payout, monthly_goal, low_stock_threshold, active, report_emails, report_to_users,
-                         customers_panel, customers_contact)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
+                         customers_panel, customers_contact, show_costs)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
     [b.name, slugify(b.name), b.tnBrandName, b.logoUrl ?? null, b.description ?? null, b.contactName ?? null,
       b.contactEmail ?? null, b.commissionRate ?? null, b.showPayout ?? false, b.monthlyGoal ?? null,
       b.lowStockThreshold ?? 5, b.active ?? true, b.reportEmails ?? [], b.reportToUsers ?? true,
-      b.customersPanel ?? false, b.customersContact ?? false],
+      b.customersPanel ?? false, b.customersContact ?? false, b.showCosts ?? false],
   );
   await reattributeBrands();
   if (b.customersContact) await applyContactPermission();
@@ -104,6 +107,7 @@ adminRouter.patch('/brands/:id', async (req, res) => {
     contactEmail: 'contact_email', commissionRate: 'commission_rate', showPayout: 'show_payout', monthlyGoal: 'monthly_goal',
     lowStockThreshold: 'low_stock_threshold', active: 'active', reportEmails: 'report_emails', reportToUsers: 'report_to_users',
     customersPanel: 'customers_panel', customersContact: 'customers_contact',
+    showCosts: 'show_costs',
   };
   const sets: string[] = [];
   const params: unknown[] = [Number(req.params.id)];
@@ -122,6 +126,19 @@ adminRouter.patch('/brands/:id', async (req, res) => {
     id: rows[0].id, fields: Object.keys(b), customersPanel: b.customersPanel, customersContact: b.customersContact,
   }, req.ip);
   res.json(brandOut(rows[0]));
+});
+
+// ---------- Gastos: tarifas de la plataforma y de los medios de pago ----------
+
+adminRouter.get('/fees', async (_req, res) => {
+  res.json(await getFees());
+});
+
+adminRouter.put('/fees', async (req, res) => {
+  const body = feesSchema.parse(req.body);
+  await saveFees(body);
+  await audit(req.user!.id, 'fees_updated', body, req.ip);
+  res.json(await getFees());
 });
 
 // ---------- Usuarios ----------

@@ -95,15 +95,15 @@ export function FiltersProvider({ children }: { children: ReactNode }) {
 }
 export const useFilters = () => useContext(FCtx);
 
-/** Qué puede ver de sus clientes la marca actual (la del usuario, o la que un admin está viendo). */
-export function useCustomerAccess(): { panel: boolean; contact: boolean; isAdmin: boolean } {
+/** Qué puede ver la marca actual (la del usuario, o la que un admin está viendo): sus clientes y sus gastos. */
+export function useBrandAccess(): { panel: boolean; contact: boolean; costs: boolean; isAdmin: boolean } {
   const { me } = useSession();
   const { f } = useFilters();
   const isAdmin = me?.user.role === 'admin';
   const q = useQuery({ queryKey: ['admin-brands'], queryFn: () => get<AdminBrand[]>('/admin/brands'), enabled: isAdmin });
   const active = (q.data ?? []).filter((b) => b.active);
   const b = isAdmin ? active.find((x) => x.id === f.brandId) ?? active[0] : me?.brand;
-  return { panel: b?.customersPanel ?? false, contact: b?.customersContact ?? false, isAdmin };
+  return { panel: b?.customersPanel ?? false, contact: b?.customersContact ?? false, costs: b?.showCosts ?? false, isAdmin };
 }
 
 /** Consulta al dashboard con los filtros globales aplicados. */

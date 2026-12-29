@@ -6,6 +6,8 @@
  * correo y teléfono para las marcas a las que Paradise les dio ese permiso.
  */
 
+import { MANUAL_PROVIDER } from '../services/costs-core.js';
+
 type Localized = string | Record<string, string> | null | undefined;
 
 export function pickLocale(v: Localized, prefer = ['es', 'es_MX', 'pt', 'en']): string | null {
@@ -91,6 +93,11 @@ export interface OrderRow {
   subtotal: number;
   discount_total: number;
   shipping_customer: number | null;
+  shipping_owner: number | null;
+  pickup: boolean;
+  payment_provider: string | null;
+  payment_method: string | null;
+  installments: number | null;
   total: number;
   shipping_province: string | null;
   shipping_city: string | null;
@@ -136,6 +143,37 @@ export function orderDiscount(o: any): number {
     d = base + num(o.promotional_discount?.total_discount_amount);
   }
   return Math.min(Math.max(round2(d), 0), subtotal);
+}
+
+/**
+ * Costo del envío para la tienda. Según la versión de la API viene en el pedido (shipping_cost_owner) o en
+ * sus paquetes (merchant_cost, con aggregates=fulfillment_orders). NULL = no lo informó en ningún lado.
+ */
+export function shippingOwnerCost(o: any): number | null {
+  const direct = numOrNull(o.shipping_cost_owner);
+  if (direct) return direct;
+  const packages = [o.fulfillments, o.fulfillment_orders].find((x) => Array.isArray(x) && x.length) ?? [];
+  const costs = packages.map((p: any) => numOrNull(p?.shipping?.merchant_cost?.value)).filter((n: number | null) => n !== null);
+  return costs.length ? round2(costs.reduce((s: number, n: number) => s + n, 0)) : direct;
+}
+
+/** Recolección en un punto físico. En pedidos cargados a mano o por API ese tipo es solo el valor por defecto. */
+function isPickup(o: any): boolean {
+  if (o.shipping === 'pickup-point' || o.storefront === 'pos') return true;
+  return o.shipping_pickup_type === 'pickup' && !['form', 'api'].includes(o.storefront);
+}
+
+/** Medio de pago del pedido: qué pasarela y con qué método. Sin datos de la tarjeta ni del comprador. */
+function payment(o: any) {
+  const gateway = String(o.gateway ?? '').trim();
+  const name = String(o.gateway_name ?? '').replace(/\s+/g, ' ').trim();
+  const known = (v: string) => (v && v !== 'not-provided' ? v : '');
+  if (['', 'offline', 'internal', 'not-provided'].includes(gateway) && (gateway || !known(name))) {
+    return { payment_provider: MANUAL_PROVIDER, payment_method: null, installments: null };
+  }
+  const method = known(String(o.payment_details?.method ?? '').trim()).slice(0, 60);
+  const installments = Math.trunc(num(o.payment_details?.installments));
+  return { payment_provider: (known(name) || gateway).slice(0, 120), payment_method: method || null, installments: installments > 0 ? installments : null };
 }
 
 export function sanitizeOrder(o: any): { order: OrderRow; items: OrderItemRow[] } {
@@ -187,6 +225,9 @@ export function sanitizeOrder(o: any): { order: OrderRow; items: OrderItemRow[] 
     subtotal: num(o.subtotal),
     discount_total: discount,
     shipping_customer: numOrNull(o.shipping_cost_customer),
+    shipping_owner: shippingOwnerCost(o),
+    pickup: isPickup(o),
+    ...payment(o),
     total: num(o.total),
     shipping_province: (ship.province || o.billing_province || null)?.toString().trim() || null,
     shipping_city: (ship.city || o.billing_city || null)?.toString().trim() || null,

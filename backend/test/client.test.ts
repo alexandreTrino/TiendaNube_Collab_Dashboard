@@ -35,4 +35,18 @@ describe('campos rechazados por la API', () => {
     const client = new TnClient({ storeId: '1', accessToken: 't' }, fakeFetch);
     await expect(client.get('/orders')).rejects.toThrow(/401/);
   });
+
+  it('si no puede usar aggregates, pide los pedidos sin él', async () => {
+    const urls: string[] = [];
+    const fakeFetch = (async (url: string) => {
+      urls.push(url);
+      return new URL(url).searchParams.has('aggregates')
+        ? new Response('{"code":403,"message":"Forbidden"}', { status: 403 }) : new Response('[{"id":1}]', { status: 200 });
+    }) as unknown as typeof fetch;
+    const client = new TnClient({ storeId: '1', accessToken: 't' }, fakeFetch);
+    expect((await client.get('/orders', { aggregates: 'fulfillment_orders', status: 'any' })).data).toEqual([{ id: 1 }]);
+    await client.get('/orders', { aggregates: 'fulfillment_orders' });
+    expect(urls.map((u) => new URL(u).searchParams.get('aggregates'))).toEqual(['fulfillment_orders', null, null]);
+    expect(new URL(urls[1]).searchParams.get('status')).toBe('any');
+  });
 });

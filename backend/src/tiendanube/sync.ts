@@ -125,17 +125,21 @@ export async function contactPermissionsChanged() {
 export async function upsertOrder(db: pg.PoolClient, order: OrderRow, items: OrderItemRow[], customer: OrderCustomer | null = null) {
   await db.query(
     `INSERT INTO orders (id, number, status, payment_status, currency, created_at, paid_at, cancelled_at, subtotal,
-        discount_total, shipping_customer, total, shipping_province, shipping_city, storefront, coupon_codes, tn_updated_at, customer_key, synced_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18, now())
+        discount_total, shipping_customer, total, shipping_province, shipping_city, storefront, coupon_codes, tn_updated_at, customer_key,
+        shipping_owner, pickup, payment_provider, payment_method, installments, synced_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23, now())
      ON CONFLICT (id) DO UPDATE SET number = EXCLUDED.number, status = EXCLUDED.status, payment_status = EXCLUDED.payment_status,
        currency = EXCLUDED.currency, created_at = EXCLUDED.created_at, paid_at = EXCLUDED.paid_at, cancelled_at = EXCLUDED.cancelled_at,
        subtotal = EXCLUDED.subtotal, discount_total = EXCLUDED.discount_total, shipping_customer = EXCLUDED.shipping_customer,
        total = EXCLUDED.total, shipping_province = EXCLUDED.shipping_province, shipping_city = EXCLUDED.shipping_city,
        storefront = EXCLUDED.storefront, coupon_codes = EXCLUDED.coupon_codes, tn_updated_at = EXCLUDED.tn_updated_at,
-       customer_key = EXCLUDED.customer_key, synced_at = now()`,
+       customer_key = EXCLUDED.customer_key, shipping_owner = EXCLUDED.shipping_owner, pickup = EXCLUDED.pickup,
+       payment_provider = EXCLUDED.payment_provider, payment_method = EXCLUDED.payment_method, installments = EXCLUDED.installments,
+       synced_at = now()`,
     [order.id, order.number, order.status, order.payment_status, order.currency, order.created_at, order.paid_at,
       order.cancelled_at, order.subtotal, order.discount_total, order.shipping_customer, order.total,
-      order.shipping_province, order.shipping_city, order.storefront, order.coupon_codes, order.tn_updated_at, customer?.key ?? null],
+      order.shipping_province, order.shipping_city, order.storefront, order.coupon_codes, order.tn_updated_at, customer?.key ?? null,
+      order.shipping_owner, order.pickup, order.payment_provider, order.payment_method, order.installments],
   );
   // Un pedido editado puede cambiar sus líneas: se reemplazan todas.
   await db.query('DELETE FROM order_items WHERE order_id = $1', [order.id]);
@@ -169,9 +173,14 @@ export async function saveRawOrder(raw: any) {
   return order;
 }
 
+/** Con esto cada pedido trae sus paquetes, y en ellos el costo del envío para la tienda. */
+const ORDER_PARAMS = { aggregates: 'fulfillment_orders' };
+/** Cambia cuando se empiezan a guardar datos nuevos de los pedidos: el histórico se relee una vez. */
+export const ORDER_DATA_VERSION = 2;
+
 async function pullOrders(client: TnClient, params: Record<string, string>) {
   let n = 0;
-  for await (const raw of client.paginate('/orders', { status: 'any', ...params })) {
+  for await (const raw of client.paginate('/orders', { status: 'any', ...ORDER_PARAMS, ...params })) {
     await saveRawOrder(raw);
     n++;
   }
@@ -190,15 +199,15 @@ export async function backfillOrders(client: TnClient, from = config.tn.backfill
     if (n) log(`pedidos ${cursor.toISOString().slice(0, 7)}: ${n}`);
     cursor = next;
   }
-  await setState('orders', { lastSyncAt: now.toISOString(), backfillDone: true, backfillFrom: from, customerKeys: keyFingerprint() });
+  await setState('orders', { lastSyncAt: now.toISOString(), backfillDone: true, backfillFrom: from, customerKeys: keyFingerprint(), dataVersion: ORDER_DATA_VERSION });
   return total;
 }
 
 /** Sincronización incremental: pedidos actualizados desde la última corrida (con 10 min de margen). */
 export async function incrementalOrders(client: TnClient) {
-  const state = await getState<{ lastSyncAt: string; backfillDone?: boolean; customerKeys?: string }>('orders');
-  // También se relee todo si los pedidos se cargaron antes de existir el panel de clientes (o si cambió JWT_SECRET).
-  if (!state?.backfillDone || state.customerKeys !== keyFingerprint()) return backfillOrders(client);
+  const state = await getState<{ lastSyncAt: string; backfillDone?: boolean; customerKeys?: string; dataVersion?: number }>('orders');
+  // También se relee todo si los pedidos se cargaron antes de guardar algún dato (clientes, gastos) o si cambió JWT_SECRET.
+  if (!state?.backfillDone || state.customerKeys !== keyFingerprint() || state.dataVersion !== ORDER_DATA_VERSION) return backfillOrders(client);
   const since = new Date(new Date(state.lastSyncAt).getTime() - 10 * 60 * 1000);
   const startedAt = new Date();
   const n = await pullOrders(client, { updated_at_min: since.toISOString() });
@@ -207,7 +216,7 @@ export async function incrementalOrders(client: TnClient) {
 }
 
 export async function syncOrderById(client: TnClient, id: number) {
-  const { data } = await client.get(`/orders/${id}`);
+  const { data } = await client.get(`/orders/${id}`, ORDER_PARAMS);
   if (data && !Array.isArray(data)) await saveRawOrder(data);
 }
 

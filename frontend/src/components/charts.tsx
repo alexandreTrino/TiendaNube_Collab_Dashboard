@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { CustomersOverview, HeatCell, Point, Series } from '../api/types';
-import { money, moneyCompact, monthLabel, num, pct, shortDate } from '../lib/format';
+import { ChartColumn, ChartSpline } from 'lucide-react';
+import type { CostsOverview, CostType, CustomersOverview, HeatCell, Point, Series } from '../api/types';
+import { money, moneyCompact, monthLabel, num, pct, shortDate, storage } from '../lib/format';
+import { Segmented } from './ui';
 
 type Metric = 'revenue' | 'units' | 'orders';
 const METRIC_LABEL: Record<Metric, string> = { revenue: 'Venta neta', units: 'Unidades', orders: 'Pedidos' };
@@ -13,9 +15,17 @@ function periodLabel(p: string, g: Series['granularity']) {
   return shortDate(p);
 }
 
-/** Serie temporal: período actual (área) contra el período anterior (línea gris punteada de referencia). */
+type ChartKind = 'line' | 'bar';
+const CHART_KINDS = [
+  { id: 'line' as const, label: 'Ver como línea', icon: <ChartSpline size={16} aria-hidden /> },
+  { id: 'bar' as const, label: 'Ver como barras', icon: <ChartColumn size={16} aria-hidden /> },
+];
+
+/** Serie temporal: período actual (línea o barras) contra el período anterior (línea gris punteada de referencia). */
 export function TrendChart({ data, height = 280, showToggle = true }: { data: Series; height?: number; showToggle?: boolean }) {
   const [metric, setMetric] = useState<Metric>('revenue');
+  const [kind, setKind] = useState<ChartKind>(() => (storage.get<string>('cd_chart', 'line') === 'bar' ? 'bar' : 'line'));
+  const changeKind = (k: ChartKind) => { setKind(k); storage.set('cd_chart', k); };
   const rows = useMemo(
     () => data.current.map((c, i) => ({ label: periodLabel(c.period, data.granularity), period: c.period, cur: c[metric], prev: data.previous[i]?.[metric] ?? null, prevPeriod: data.previous[i]?.period })),
     [data, metric],
@@ -24,19 +34,16 @@ export function TrendChart({ data, height = 280, showToggle = true }: { data: Se
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-4 text-[13px] text-muted">
-          <span className="inline-flex items-center gap-1.5"><i className="inline-block h-[3px] w-4 rounded bg-series" /> Período actual</span>
+          <span className="inline-flex items-center gap-1.5"><i className={`inline-block bg-series ${kind === 'bar' ? 'h-2.5 w-2.5 rounded-[3px]' : 'h-[3px] w-4 rounded'}`} /> Período actual</span>
           <span className="inline-flex items-center gap-1.5"><i className="inline-block w-4 border-t-2 border-dashed border-[var(--series-prev)]" /> Período anterior</span>
         </div>
-        {showToggle && (
-          <div className="inline-flex rounded-lg border border-line p-0.5" role="tablist" aria-label="Métrica">
-            {(Object.keys(METRIC_LABEL) as Metric[]).map((m) => (
-              <button key={m} role="tab" aria-selected={metric === m} onClick={() => setMetric(m)}
-                className={`min-h-[32px] rounded-md px-2.5 text-[13px] ${metric === m ? 'bg-brand text-brand-ink' : 'text-muted hover:text-ink'}`}>
-                {METRIC_LABEL[m]}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {showToggle && (
+            <Segmented label="Métrica" value={metric} onChange={setMetric}
+              options={(Object.keys(METRIC_LABEL) as Metric[]).map((m) => ({ id: m, label: METRIC_LABEL[m] }))} />
+          )}
+          <Segmented label="Tipo de gráfico" iconOnly value={kind} onChange={changeKind} options={CHART_KINDS} />
+        </div>
       </div>
       <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
@@ -46,7 +53,7 @@ export function TrendChart({ data, height = 280, showToggle = true }: { data: Se
             <YAxis tickLine={false} axisLine={false} width={metric === 'revenue' ? 64 : 40} tick={{ fill: 'var(--muted)', fontSize: 12 }}
               tickFormatter={(v) => (metric === 'revenue' ? moneyCompact(v) : num(v))} allowDecimals={false} />
             <Tooltip
-              cursor={{ stroke: 'var(--muted)', strokeWidth: 1 }}
+              cursor={kind === 'bar' ? { fill: 'var(--muted)', fillOpacity: 0.1 } : { stroke: 'var(--muted)', strokeWidth: 1 }}
               content={({ active, payload }) => {
                 if (!active || !payload?.length) return null;
                 const r: any = payload[0].payload;
@@ -61,9 +68,60 @@ export function TrendChart({ data, height = 280, showToggle = true }: { data: Se
                 );
               }}
             />
+            {kind === 'bar' && <Bar dataKey="cur" fill="var(--series-1)" maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} />}
             <Line type="monotone" dataKey="prev" stroke="var(--series-prev)" strokeWidth={1.5} strokeDasharray="6 4" dot={false} isAnimationActive={false} />
-            <Area type="monotone" dataKey="cur" stroke="var(--series-1)" strokeWidth={2} fill="var(--series-1)" fillOpacity={0.1}
-              activeDot={{ r: 5, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false} />
+            {kind === 'line' && (
+              <Area type="monotone" dataKey="cur" stroke="var(--series-1)" strokeWidth={2} fill="var(--series-1)" fillOpacity={0.1}
+                activeDot={{ r: 5, stroke: 'var(--surface)', strokeWidth: 2 }} isAnimationActive={false} />
+            )}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
+export const COST_META: { id: CostType; label: string; color: string }[] = [
+  { id: 'discounts', label: 'Descuentos y promociones', color: 'var(--cost-discounts)' },
+  { id: 'shipping', label: 'Envíos', color: 'var(--cost-shipping)' },
+  { id: 'platform', label: 'Costo de Tienda Nube', color: 'var(--cost-platform)' },
+  { id: 'payment', label: 'Comisión del medio de pago', color: 'var(--cost-payment)' },
+];
+
+/** Gastos por día, semana o mes, apilados por tipo. */
+export function CostsChart({ data, height = 280 }: { data: CostsOverview; height?: number }) {
+  const rows = data.series.map((p) => ({ ...p, label: periodLabel(p.period, data.granularity) }));
+  const stack = [...COST_META].reverse();
+  return (
+    <div>
+      <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted">
+        {COST_META.map((m) => (
+          <li key={m.id} className="inline-flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: m.color }} /> {m.label}</li>
+        ))}
+      </ul>
+      <div style={{ height }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="25%" stackOffset="sign">
+            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: 'var(--line)' }} tick={{ fill: 'var(--muted)', fontSize: 12 }} minTickGap={24} />
+            <YAxis tickLine={false} axisLine={false} width={64} tick={{ fill: 'var(--muted)', fontSize: 12 }} tickFormatter={moneyCompact} />
+            <Tooltip
+              cursor={{ fill: 'var(--muted)', fillOpacity: 0.1 }}
+              content={({ active, payload }) => {
+                if (!active || !payload?.length) return null;
+                const r: any = payload[0].payload;
+                return (
+                  <div className="rounded-lg border border-line bg-surface px-3 py-2 text-[13px] shadow-lg">
+                    <div className="mb-1 flex justify-between gap-6 font-medium"><span>{r.label}</span><span className="tnum">{money(COST_META.reduce((s, m) => s + r[m.id], 0))}</span></div>
+                    {COST_META.map((m) => (
+                      <div key={m.id} className="flex items-center gap-2"><i className="inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: m.color }} /> <span className="text-muted">{m.label}</span> <span className="tnum ml-auto pl-4">{money(r[m.id])}</span></div>
+                    ))}
+                  </div>
+                );
+              }}
+            />
+            {/* Descuentos arriba: el orden de la leyenda se lee de arriba hacia abajo. */}
+            {stack.map((m) => <Bar key={m.id} dataKey={m.id} stackId="g" fill={m.color} stroke="var(--surface)" strokeWidth={1} maxBarSize={24} isAnimationActive={false} />)}
           </ComposedChart>
         </ResponsiveContainer>
       </div>

@@ -40,7 +40,7 @@ A interface para as marcas está em **espanhol (México)**. Esta é a versão em
 
 | Tela | Conteúdo |
 |---|---|
-| **Resumen** | Frase-resumo do período, venta neta e venta bruta com comparação contra o período anterior, gráfico diário/semanal/mensal (venda, unidades ou pedidos) com a linha do período anterior, KPIs (pedidos, unidades, ticket médio, unidades por pedido, descontos, produtos vendidos), leituras automáticas ("Gua sha acelera +35%", "sábado é seu melhor dia", alertas de estoque), meta do mês com projeção de fechamento, liquidação estimada (venda − comissão Paradise, opcional por marca), status dos pedidos, top produtos, estados do México e mapa de calor dia × hora. |
+| **Resumen** | Frase-resumo do período, venta neta e venta bruta com comparação contra o período anterior, gráfico diário/semanal/mensal (venda, unidades ou pedidos, em linha ou em barras) com a linha do período anterior, visão de gastos opcional (veja [abaixo](#visão-de-gastos)), KPIs (pedidos, unidades, ticket médio, unidades por pedido, descontos, produtos vendidos), leituras automáticas ("Gua sha acelera +35%", "sábado é seu melhor dia", alertas de estoque), meta do mês com projeção de fechamento, liquidação estimada (venda − comissão Paradise, opcional por marca), status dos pedidos, top produtos, estados do México e mapa de calor dia × hora. |
 | **Productos** | Ranking com venda líquida, participação nas vendas da marca, unidades, variação vs. período anterior e estoque. Busca e ordenação. |
 | **Detalle de producto** | KPIs (venda líquida, unidades, pedidos, preço médio pago), evolução, variantes (vendas e estoque), estados que mais compram, produtos da mesma marca comprados juntos e cobertura de estoque em dias. |
 | **Ventas** | Lista de pedidos que tiveram produtos da marca: nº do pedido, data, itens da marca (SKU, qtd, preço, desconto rateado, neto), cupom, cidade/estado e status. Exportação CSV. |
@@ -50,13 +50,28 @@ A interface para as marcas está em **espanhol (México)**. Esta é a versão em
 
 Filtros globais: período (7/30/90 dias, este mês, mês passado, este ano, 12 meses, personalizado), status (pagas, pendentes, canceladas, todas) e estado de envio.
 
-**Admin Paradise** (role `admin`): troca de marca na barra lateral, cadastro de marcas (ligadas pelo campo *Marca* do produto na Tienda Nube), nível de acesso a clientes por marca, destinatários do relatório semanal por marca, usuários com senha temporária, e tela de sincronização (status, sincronizar agora; webhooks só com a Opção B).
+**Admin Paradise** (role `admin`): troca de marca na barra lateral, cadastro de marcas (ligadas pelo campo *Marca* do produto na Tienda Nube), nível de acesso a clientes por marca, se a marca vê os gastos, tarifas da plataforma e dos meios de pagamento, destinatários do relatório semanal por marca, usuários com senha temporária, e tela de sincronização (status, sincronizar agora; webhooks só com a Opção B).
 
 ![Tela Clientes com dados de demonstração](docs/img/clientes.png)
 
+### Visão de gastos
+
+O botão **Ventas / Gastos** do cartão principal do Resumen mostra para onde foi a venda bruta do período: quanto cada tipo de gasto levou e quanto sobrou, em lista (**Por tipo**) ou ao longo do tempo (**Por fecha**). O admin sempre vê. A marca só vê se a opção *La marca ve los gastos del período* estiver marcada em *Admin › Marcas* (**desligada por padrão**).
+
+| Tipo | De onde vem o número |
+|---|---|
+| **Descontos e promoções** | Tienda Nube: cupons, promoções e descontos por forma de pagamento de cada pedido. O preço promocional do produto não conta como desconto. |
+| **Frete pago pela loja** | Tienda Nube: o que o envio custou para a loja menos o que o cliente pagou. Pedidos sem custo informado são contados e aparecem como dado faltante, ou são estimados com uma média que você digita. |
+| **Custo da Tienda Nube** | Calculado: total do pedido × a tarifa cadastrada. A Tienda Nube não cobra esse custo nas vendas com Pago Nube nem nos pedidos digitados à mão no admin dela. |
+| **Comissão do meio de pagamento** | Calculado: (total do pedido × tarifa + valor fixo) + IVA. O custo extra dos meses sem juros não está incluído. |
+
+A API não entrega as comissões cobradas em cada pedido, por isso elas são calculadas com as tarifas de **Admin › Gastos y comisiones**. Um meio de pagamento sem tarifa nunca conta como zero: a tela diz qual está faltando.
+
+![Visão de gastos com dados de demonstração](docs/img/gastos.png)
+
 ## Privacidade (regra principal)
 
-- A sincronização é uma **lista branca** (`backend/src/tiendanube/sanitize.ts`): do pedido só se guardam número, datas, status, valores, cupom, **estado e cidade** de envio e as linhas de produto. Endereço, documento, notas e IP do cliente são sempre descartados antes de chegar ao banco. Há testes automáticos garantindo isso.
+- A sincronização é uma **lista branca** (`backend/src/tiendanube/sanitize.ts`): do pedido só se guardam número, datas, status, valores, cupom, meio de pagamento (provedor, tipo e parcelas, nunca o cartão), **estado e cidade** de envio e as linhas de produto. Endereço, documento, notas e IP do cliente são sempre descartados antes de chegar ao banco. Há testes automáticos garantindo isso.
 - **O que cada marca vê sobre os clientes é decidido marca por marca**, em *Admin › Marcas › Clientes de la marca*. São dois níveis de acesso, os dois **desligados por padrão**:
   - **Nível 1, insights sem dados pessoais**: abre a tela *Clientes* com métricas, segmentos e sugestões. Não identifica ninguém: cada cliente aparece com um código, diferente em cada marca, para que duas marcas não consigam cruzar as listas.
   - **Nível 2, acesso completo**: inclui o nível 1 e também mostra nome, e-mail e telefone de quem pagou um pedido com produtos daquela marca, em *Clientes*, em *Ventas* e nos arquivos CSV. O endereço nunca é mostrado.
@@ -70,6 +85,7 @@ Filtros globais: período (7/30/90 dias, este mês, mês passado, este ano, 12 m
 - **Venta bruta** = preço × quantidade, antes do desconto do pedido e **sem frete**. O preço é o que ficou registrado no pedido.
 - **Venta neta** = preço × quantidade − desconto do pedido rateado proporcionalmente entre as linhas, **sem frete**.
 - **Venta pagada** = pedido não cancelado com pagamento `paid`, `partially_paid` ou `partially_refunded`.
+- Os **gastos** contam só pedidos pagos, seja qual for o filtro de status. Quando um pedido mistura marcas, o frete e as comissões são divididos pelo valor dos produtos de cada uma. **O que sobra** = venta bruta − descontos − frete − custo da Tienda Nube − comissão do meio de pagamento; não desconta o custo dos produtos, a publicidade nem a comissão da Paradise.
 - Datas no fuso **America/Mexico_City**, pela data de conclusão do checkout (igual ao painel da Tienda Nube).
 - A marca de cada produto vem do campo **Marca** do produto na Tienda Nube (hoje: "Paradise" e "We Flow"). Se um produto mudar de marca, o histórico é reatribuído.
 - **Cliente** = quem tem um pedido pago com produtos da marca, reconhecido pelo e-mail, depois pelo telefone, depois pelo id de cliente da Tienda Nube. **Novo** = a primeira compra da marca cai no período; **voltou** = já tinha comprado antes.
@@ -264,8 +280,9 @@ Compare um mês fechado com o painel da Tienda Nube: a venta neta daqui desconta
 ### 7. Cadastrar as marcas e os usuários
 
 1. Em **Admin › Marcas**, as marcas encontradas na Tienda Nube e ainda não cadastradas aparecem como sugestão. Crie a marca e defina a meta, a comissão (e se a marca pode vê-la), quem recebe o relatório semanal e o que a marca vê sobre os clientes dela (nada, se você não marcar). Cada campo tem um ícone de ajuda.
-2. Em **Admin › Usuarios**, crie o acesso do dono da marca. A senha temporária aparece uma vez; envie por um canal diferente do link. Ele troca em *Perfil*.
-3. Abra uma janela anônima, entre como a marca e confira se só aparecem os produtos dela.
+2. Em **Admin › Gastos y comisiones**, preencha quanto cada meio de pagamento e a Tienda Nube cobram de você. Copie as tarifas do seu plano ou de uma fatura.
+3. Em **Admin › Usuarios**, crie o acesso do dono da marca. A senha temporária aparece uma vez; envie por um canal diferente do link. Ele troca em *Perfil*.
+4. Abra uma janela anônima, entre como a marca e confira se só aparecem os produtos dela.
 
 > Para uma marca nova entrar no dashboard, preencha o campo **Marca** dos produtos dela na Tienda Nube com o mesmo nome cadastrado aqui.
 
@@ -351,6 +368,7 @@ Quase todo problema aparece em `docker compose logs app --tail 100`.
 | O Caddy não sobe: porta 80 em uso | A VPS já tem um proxy | Use o caminho A do passo 5. |
 | `Demasiados intentos` ao entrar | Mais de 10 tentativas em 15 minutos | Espere 15 minutos. |
 | O n8n recebe 401 | O `X-Internal-Key` é diferente do `.env` | Copie de novo o `INTERNAL_API_KEY`. |
+| *Gastos* avisa que faltam dados | Um meio de pagamento sem tarifa, ou pedidos em que a Tienda Nube não informa o custo do envio | Preencha a tarifa ou o custo médio por envio em **Admin › Gastos y comisiones**. Logo depois de atualizar, espere alguns minutos: o histórico de pedidos recarrega sozinho. |
 | A tela *Clientes* está vazia | Pedidos sem comprador identificado | Veja a contagem em **Admin › Sincronización**. Se ficar em 0, dê à aplicação a medida leitura de **Clientes** e use **Recargar todo el histórico**. |
 
 Para criar 2 GB de swap:
@@ -376,7 +394,7 @@ npm run dev:web                # front em http://localhost:5173
 
 Usuários demo: `ceo@weflow.demo` (marca) e `admin@demo.local` (admin), senha `demo12345a`.
 
-Testes: `npm test` (com `DATABASE_URL` apontando para o banco com o seed, roda também os testes de isolamento entre marcas e de permissões de clientes).
+Testes: `npm test` (com `DATABASE_URL` apontando para o banco com o seed, roda também os testes de isolamento entre marcas, de permissões de clientes e de gastos).
 
 Protótipo sem backend: `npm run build:demo -w frontend` gera `frontend/dist-demo/` com dados fictícios calculados no navegador.
 
@@ -392,9 +410,10 @@ backend/
   src/tiendanube/sync.ts         carga histórica, incremental, webhooks, agendador
   src/services/metrics.ts        métricas de venda, sempre filtradas por marca
   src/services/customers*.ts     métricas, segmentos e insights de clientes
+  src/services/costs*.ts         gastos por tipo e tarifas
   src/routes/*.ts                auth, dashboard, admin, webhooks, OAuth, internal (n8n)
   src/scripts/                   create-admin, seed-demo, sync-now
-  test/                          testes (privacidade, clientes e permissões, firma de webhook, isolamento, destinatários do relatório)
+  test/                          testes (privacidade, clientes e permissões, gastos, firma de webhook, isolamento, destinatários do relatório)
 frontend/src/
   pages/                         Resumen, Productos, Ventas, Clientes, Inventario, Perfil, admin/*
   components/                    layout, filtros, gráficos

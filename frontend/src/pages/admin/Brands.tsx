@@ -6,8 +6,8 @@ import type { AdminBrand } from '../../api/types';
 import { Button, Card, CheckField, ErrorBox, Field, PageTitle, Spinner, inputCls } from '../../components/ui';
 import { money, num, pct } from '../../lib/format';
 
-type Draft = { id?: number; name: string; tnBrandName: string; contactName: string; contactEmail: string; description: string; logoUrl: string; commissionRate: string; showPayout: boolean; monthlyGoal: string; lowStockThreshold: string; active: boolean; reportEmails: string; reportToUsers: boolean; customersPanel: boolean; customersContact: boolean };
-const empty: Draft = { name: '', tnBrandName: '', contactName: '', contactEmail: '', description: '', logoUrl: '', commissionRate: '', showPayout: false, monthlyGoal: '', lowStockThreshold: '5', active: true, reportEmails: '', reportToUsers: true, customersPanel: false, customersContact: false };
+type Draft = { id?: number; name: string; tnBrandName: string; contactName: string; contactEmail: string; description: string; logoUrl: string; commissionRate: string; showPayout: boolean; monthlyGoal: string; lowStockThreshold: string; active: boolean; reportEmails: string; reportToUsers: boolean; customersPanel: boolean; customersContact: boolean; showCosts: boolean };
+const empty: Draft = { name: '', tnBrandName: '', contactName: '', contactEmail: '', description: '', logoUrl: '', commissionRate: '', showPayout: false, monthlyGoal: '', lowStockThreshold: '5', active: true, reportEmails: '', reportToUsers: true, customersPanel: false, customersContact: false, showCosts: false };
 
 /** Separa la lista de correos (por comas, espacios, punto y coma o saltos de línea) y quita repetidos. */
 const parseEmails = (text: string) => [...new Set(text.split(/[\s,;]+/).map((e) => e.trim().toLowerCase()).filter(Boolean))];
@@ -28,7 +28,7 @@ export default function Brands() {
     logoUrl: b.logoUrl ?? '', commissionRate: b.commissionRate === null ? '' : String(b.commissionRate * 100), showPayout: b.showPayout,
     monthlyGoal: b.monthlyGoal === null ? '' : String(b.monthlyGoal), lowStockThreshold: String(b.lowStockThreshold), active: b.active,
     reportEmails: (b.reportEmails ?? []).join(', '), reportToUsers: b.reportToUsers ?? true,
-    customersPanel: b.customersPanel ?? false, customersContact: b.customersContact ?? false,
+    customersPanel: b.customersPanel ?? false, customersContact: b.customersContact ?? false, showCosts: b.showCosts ?? false,
   });
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -41,7 +41,7 @@ export default function Brands() {
       description: draft.description || null, logoUrl: draft.logoUrl || null,
       commissionRate: draft.commissionRate === '' ? null : Number(draft.commissionRate) / 100, showPayout: draft.showPayout,
       monthlyGoal: draft.monthlyGoal === '' ? null : Number(draft.monthlyGoal), lowStockThreshold: Number(draft.lowStockThreshold || 5), active: draft.active,
-      reportEmails, reportToUsers: draft.reportToUsers, customersPanel: draft.customersPanel, customersContact: draft.customersContact,
+      reportEmails, reportToUsers: draft.reportToUsers, customersPanel: draft.customersPanel, customersContact: draft.customersContact, showCosts: draft.showCosts,
     };
     try {
       if (draft.id) await patch(`/admin/brands/${draft.id}`, body); else await post('/admin/brands', body);
@@ -138,6 +138,8 @@ export default function Brands() {
             <div className="space-y-2 sm:pt-6">
               <CheckField id="b-payout" label="La marca ve su comisión y liquidación" checked={draft.showPayout} onChange={set('showPayout')}
                 help="Si la activas, la marca ve en su panel la comisión de Paradise y cuánto le corresponde a ella (estimado) en cada período. Si está apagada, solo los administradores lo ven." />
+              <CheckField id="b-costs" label="La marca ve los gastos del período" checked={draft.showCosts} onChange={set('showCosts')}
+                help="Si la activas, la marca ve en su Resumen cuánto se fue en descuentos, envíos, costo de Tienda Nube y comisión del medio de pago, solo por sus productos. Si está apagada, solo los administradores lo ven." />
               <CheckField id="b-active" label="Marca activa" checked={draft.active} onChange={set('active')}
                 help="Mientras esté activa, los usuarios de esta marca pueden entrar a su panel. Si la desactivas, pierden el acceso, pero no se borra ningún dato y puedes reactivarla cuando quieras." />
             </div>

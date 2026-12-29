@@ -40,7 +40,7 @@ The interface for brands is in **Spanish (Mexico)**. This is the English version
 
 | Screen | Content |
 |---|---|
-| **Resumen** (Overview) | A one-line summary of the period, net and gross sales compared with the previous period, a daily/weekly/monthly chart (sales, units or orders) with the previous period's line, KPIs (orders, units, average ticket, units per order, discounts, products sold), automatic insights ("Gua sha up 35%", "Saturday is your best day", stock alerts), the monthly goal with an end-of-month projection, estimated payout (sales minus the Paradise commission, optional per brand), order statuses, top products, Mexican states and a day × hour heat map. |
+| **Resumen** (Overview) | A one-line summary of the period, net and gross sales compared with the previous period, a daily/weekly/monthly chart (sales, units or orders, as a line or as bars) with the previous period's line, an optional expenses view (see [below](#expenses-view)), KPIs (orders, units, average ticket, units per order, discounts, products sold), automatic insights ("Gua sha up 35%", "Saturday is your best day", stock alerts), the monthly goal with an end-of-month projection, estimated payout (sales minus the Paradise commission, optional per brand), order statuses, top products, Mexican states and a day × hour heat map. |
 | **Productos** (Products) | Ranking with net sales, share of the brand's sales, units, change vs. the previous period and stock. Search and sorting. |
 | **Detalle de producto** (Product detail) | KPIs (net sales, units, orders, average price paid), trend, variants (sales and stock), states that buy the most, products of the same brand bought together and stock coverage in days. |
 | **Ventas** (Sales) | Orders that include the brand's products: order number, date, the brand's line items (SKU, quantity, price, prorated discount, net), coupon, city/state and status. CSV export. |
@@ -50,13 +50,28 @@ The interface for brands is in **Spanish (Mexico)**. This is the English version
 
 Global filters: period (7/30/90 days, this month, last month, this year, 12 months, custom range), order status (paid, pending, cancelled, all) and shipping state. On phones they sit in one row that scrolls sideways.
 
-**Paradise admin** (role `admin`): brand switcher in the sidebar, brand setup (linked through the product's *Brand* field in Tienda Nube), level of customer access per brand, weekly report recipients per brand, users with temporary passwords, and a sync screen (status, sync now; webhooks only with Option B).
+**Paradise admin** (role `admin`): brand switcher in the sidebar, brand setup (linked through the product's *Brand* field in Tienda Nube), level of customer access per brand, whether the brand sees its expenses, platform and payment fees, weekly report recipients per brand, users with temporary passwords, and a sync screen (status, sync now; webhooks only with Option B).
 
 ![Customers screen with demo data](docs/img/clientes.png)
 
+### Expenses view
+
+The **Ventas / Gastos** switch on the overview card shows where the period's gross sales went: how much each type of expense took and how much is left, as a breakdown (**Por tipo**) or over time (**Por fecha**). Admins always see it. A brand sees it only if *La marca ve los gastos del período* is checked in *Admin › Marcas* (**off by default**).
+
+| Type | Where the number comes from |
+|---|---|
+| **Discounts and promotions** | Tienda Nube: coupons, promotions and payment method discounts on each order. A product's promotional price is not counted as a discount. |
+| **Shipping paid by the store** | Tienda Nube: what the shipping cost the store minus what the customer paid. Orders without a reported cost are counted and shown as missing, or estimated with an average you type in. |
+| **Tienda Nube fee** | Calculated: order total × the rate you register. Tienda Nube doesn't charge it on Pago Nube sales or on orders typed in by hand in its admin. |
+| **Payment fee** | Calculated: (order total × rate + fixed charge) + VAT. The extra cost of interest-free installments is not included. |
+
+The API doesn't give the fees charged on each order, so they are calculated with the rates in **Admin › Gastos y comisiones**. A payment method without a rate is never counted as zero: the screen says which one is missing.
+
+![Expenses view with demo data](docs/img/gastos.png)
+
 ## Privacy (the main rule)
 
-- Sync uses an **allowlist** (`backend/src/tiendanube/sanitize.ts`). From each order it keeps only the number, dates, statuses, amounts, coupon, shipping **state and city**, and the product lines. Address, ID number, notes and IP are always discarded before they reach the database. Automated tests check this.
+- Sync uses an **allowlist** (`backend/src/tiendanube/sanitize.ts`). From each order it keeps only the number, dates, statuses, amounts, coupon, payment method (provider, type and installments, never the card), shipping **state and city**, and the product lines. Address, ID number, notes and IP are always discarded before they reach the database. Automated tests check this.
 - **What a brand sees about customers is decided per brand**, in *Admin › Marcas › Clientes de la marca*. There are two levels of access, both **off by default**:
   - **Level 1, insights without personal data**: opens the *Clientes* screen with metrics, segments and suggestions. It identifies nobody: each customer appears as a code, and the code is different for every brand, so two brands can't cross their lists.
   - **Level 2, full access**: includes level 1 and also shows the name, email and phone of people who paid for an order with products of that brand, in *Clientes*, in *Ventas* and in the CSV files. The address is never shown.
@@ -70,6 +85,7 @@ Global filters: period (7/30/90 days, this month, last month, this year, 12 mont
 - **Gross sales** = price × quantity, before the order discount and **excluding shipping**. The price is the one on the order.
 - **Net sales** = price × quantity − the order discount prorated across the lines, **excluding shipping**.
 - **Paid sale** = an order that is not cancelled, with payment `paid`, `partially_paid` or `partially_refunded`.
+- **Expenses** count paid orders only, whatever the status filter says. When an order mixes brands, its shipping and fees are split by the value of each brand's products. **What is left** = gross sales − discounts − shipping − Tienda Nube fee − payment fee; it doesn't subtract the cost of the products, advertising or the Paradise commission.
 - Dates use the **America/Mexico_City** time zone and the checkout completion date (same as the Tienda Nube admin).
 - Each product's brand comes from the product's **Brand** field in Tienda Nube (today: "Paradise" and "We Flow"). If a product changes brand, its history is reassigned.
 - **Customer** = someone with a paid order that includes products of the brand, recognized by email, then phone, then Tienda Nube customer id. **New** = their first purchase of the brand falls within the period; **returning** = they had already bought it before.
@@ -264,8 +280,9 @@ Compare a closed month with the Tienda Nube admin: the net sales here subtract c
 ### 7. Create the brands and their users
 
 1. In **Admin › Marcas**, the brands found in Tienda Nube that are not set up yet appear as suggestions. Create the brand and set its goal, its commission (and whether the brand can see it), who receives the weekly report and what the brand sees about its customers (nothing, unless you check it). Each field has a help icon.
-2. In **Admin › Usuarios**, create the brand owner's login. The temporary password is shown once; send it through a different channel than the link. The owner changes it in *Perfil*.
-3. Open a private window, log in as the brand and check that only its products appear.
+2. In **Admin › Gastos y comisiones**, fill in what each payment method and Tienda Nube charge you. Copy the rates from your plan or from an invoice.
+3. In **Admin › Usuarios**, create the brand owner's login. The temporary password is shown once; send it through a different channel than the link. The owner changes it in *Perfil*.
+4. Open a private window, log in as the brand and check that only its products appear.
 
 > To add a new brand to the dashboard, fill in the **Brand** field of its products in Tienda Nube with the same name you set up here.
 
@@ -351,6 +368,7 @@ Almost every problem shows up in `docker compose logs app --tail 100`.
 | Caddy doesn't start: port 80 in use | The VPS already has a proxy | Use path A in step 5. |
 | `Demasiados intentos` when logging in | More than 10 attempts in 15 minutes | Wait 15 minutes. |
 | n8n receives 401 | The `X-Internal-Key` differs from `.env` | Copy `INTERNAL_API_KEY` again. |
+| *Gastos* says data is missing | A payment method without a rate, or orders where Tienda Nube doesn't report the shipping cost | Fill in the rate or the average cost per shipment in **Admin › Gastos y comisiones**. Right after an update, wait a few minutes: the order history reloads by itself. |
 | The *Clientes* screen is empty | Orders without an identified buyer | See the count in **Admin › Sincronización**. If it stays at 0, give the custom app read access to **Clientes** and use **Recargar todo el histórico**. |
 
 To create 2 GB of swap:
@@ -376,7 +394,7 @@ npm run dev:web                # front end on http://localhost:5173
 
 Demo users: `ceo@weflow.demo` (brand) and `admin@demo.local` (admin), password `demo12345a`.
 
-Tests: `npm test`. With `DATABASE_URL` pointing to the seeded database, it also runs the brand isolation and customer permission tests.
+Tests: `npm test`. With `DATABASE_URL` pointing to the seeded database, it also runs the brand isolation, customer permission and expenses tests.
 
 Prototype without a backend: `npm run build:demo -w frontend` builds `frontend/dist-demo/` with fake data computed in the browser.
 
@@ -392,9 +410,10 @@ backend/
   src/tiendanube/sync.ts         history load, incremental sync, webhooks, scheduler
   src/services/metrics.ts        sales metrics, always filtered by brand
   src/services/customers*.ts     customer metrics, segments and insights
+  src/services/costs*.ts         expenses by type and fee rates
   src/routes/*.ts                auth, dashboard, admin, webhooks, OAuth, internal (n8n)
   src/scripts/                   create-admin, seed-demo, sync-now
-  test/                          tests (privacy, customers and permissions, webhook signature, isolation, report recipients)
+  test/                          tests (privacy, customers and permissions, expenses, webhook signature, isolation, report recipients)
 frontend/src/
   pages/                         Resumen, Productos, Ventas, Clientes, Inventario, Perfil, admin/*
   components/                    layout, filters, charts

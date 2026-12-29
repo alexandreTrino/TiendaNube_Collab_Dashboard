@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Boxes, Building2, HeartHandshake, LogOut, Menu, Package, ReceiptText, RefreshCw, UserRound, Users, X } from 'lucide-react';
+import { BarChart3, Boxes, Building2, HeartHandshake, LogOut, Menu, Package, Percent, ReceiptText, RefreshCw, UserRound, Users, X } from 'lucide-react';
 import { get, IS_DEMO } from '../api/client';
 import type { AdminBrand } from '../api/types';
-import { useCustomerAccess, useFilters, useSession } from '../lib/session';
+import { useBrandAccess, useFilters, useSession } from '../lib/session';
 import { FiltersBar } from './FiltersBar';
 
 const NAV = [
@@ -18,6 +18,7 @@ const NAV = [
 const ADMIN = [
   { to: '/admin/marcas', label: 'Marcas', icon: Building2 },
   { to: '/admin/usuarios', label: 'Usuarios', icon: Users },
+  { to: '/admin/gastos', label: 'Gastos y comisiones', icon: Percent },
   { to: '/admin/sync', label: 'Sincronización', icon: RefreshCw },
 ];
 
@@ -64,7 +65,7 @@ export function Layout() {
   const { me, logout } = useSession();
   const [open, setOpen] = useState(false);
   const loc = useLocation();
-  const access = useCustomerAccess();
+  const access = useBrandAccess();
   const isAdmin = access.isAdmin;
   const nav = NAV.filter((n) => n.to !== '/clientes' || access.panel || isAdmin);
   // La ficha de un cliente muestra todo su historial: no depende del período.

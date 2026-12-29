@@ -2,7 +2,8 @@
  * Backend simulado para el modo demo: misma forma de respuesta que la API real,
  * calculada en el navegador sobre datos de DEMOSTRACIÓN (no son ventas reales).
  */
-import { generateDemoData, type DemoOrder } from '../../../backend/src/scripts/demo-data';
+import { DEMO_FEES, generateDemoData, type DemoOrder } from '../../../backend/src/scripts/demo-data';
+import * as costs from '../../../backend/src/services/costs-core';
 import * as core from '../../../backend/src/services/customers-core';
 import { ApiError } from './errors';
 import type { AdminBrand, AdminUser } from './types';
@@ -15,9 +16,9 @@ const today = localIso(new Date().toISOString()).slice(0, 10);
 
 const brands: AdminBrand[] = [
   { id: 1, name: 'We Flow', slug: 'we-flow', tnBrandName: 'We Flow', logoUrl: null, description: 'Herramientas y aceites para el cuidado corporal y el drenaje linfático.',
-    contactName: 'Equipo We Flow', contactEmail: 'hola@weflow.example', commissionRate: 0.35, showPayout: true, monthlyGoal: 150000, lowStockThreshold: 5, active: true, reportEmails: ['ceo@weflow.example'], reportToUsers: true, reportRecipients: 2, customersPanel: true, customersContact: true },
+    contactName: 'Equipo We Flow', contactEmail: 'hola@weflow.example', commissionRate: 0.35, showPayout: true, monthlyGoal: 150000, lowStockThreshold: 5, active: true, reportEmails: ['ceo@weflow.example'], reportToUsers: true, reportRecipients: 2, customersPanel: true, customersContact: true, showCosts: false },
   { id: 2, name: 'Paradise', slug: 'paradise', tnBrandName: 'Paradise', logoUrl: null, description: 'Marca propia de Paradise MX.',
-    contactName: 'Paradise MX', contactEmail: 'hola@paradisemx.example', commissionRate: null, showPayout: false, monthlyGoal: 80000, lowStockThreshold: 10, active: true, reportEmails: [], reportToUsers: true, reportRecipients: 0, customersPanel: true, customersContact: false },
+    contactName: 'Paradise MX', contactEmail: 'hola@paradisemx.example', commissionRate: null, showPayout: false, monthlyGoal: 80000, lowStockThreshold: 10, active: true, reportEmails: [], reportToUsers: true, reportRecipients: 0, customersPanel: true, customersContact: false, showCosts: false },
 ];
 const users: AdminUser[] = [
   { id: 1, email: 'admin@paradise.demo', name: 'Admin Paradise', role: 'admin', brandId: null, brandName: null, active: true, mustChangePassword: false, lastLoginAt: new Date().toISOString(), createdAt: '2026-11-01T12:00:00Z' },
@@ -154,6 +155,29 @@ function sales(b: number, f: F, page: number, pageSize: number) {
       units: rs.reduce((s, r) => s + r.quantity, 0), gross: rs.reduce((s, r) => s + r.gross, 0), discount: rs.reduce((s, r) => s + r.discount, 0), net: rs.reduce((s, r) => s + r.net, 0) };
   }) };
 }
+// ---------- Gastos ----------
+
+let fees: costs.CostSettings = DEMO_FEES;
+/** Igual que en el backend: solo pedidos pagados, y de cada uno la parte que corresponde a la marca. */
+function costOrders(b: number, f: F): costs.CostOrder[] {
+  const byOrder = new Map<number, Row[]>();
+  for (const r of select(b, { ...f, status: 'confirmed' })) byOrder.set(r.o.id, [...(byOrder.get(r.o.id) ?? []), r]);
+  return [...byOrder.values()].map((rs) => {
+    const o = rs[0].o; const gross = rs.reduce((s, r) => s + r.gross, 0);
+    return { date: rs[0].local.slice(0, 10), gross, discount: rs.reduce((s, r) => s + r.discount, 0), share: gross / o.subtotal, total: o.total,
+      shippingOwner: o.shippingOwner, shippingCustomer: o.shipping, pickup: false, provider: o.provider, method: o.method, installments: o.installments, storefront: 'store' };
+  });
+}
+function costsRoute(b: number, f: F, g?: string) {
+  if (session!.role !== 'admin' && !brands.find((x) => x.id === b)!.showCosts) throw new ApiError(403, 'El detalle de gastos no está activado para tu marca. Pídelo a tu contacto en Paradise.');
+  return costs.costsOverview(costOrders(b, f), costOrders(b, { ...f, ...prevPeriod(f.from, f.to) }), fees, f, (g || autoG(f)) as costs.Granularity);
+}
+function feesRoute() {
+  const paidOrders = data.orders.filter((o) => statusOk(o, 'confirmed'));
+  return { ...fees, shipping: { orders: paidOrders.length, reported: paidOrders.filter((o) => o.shippingOwner).length },
+    rates: fees.rates.map((r) => { const os = paidOrders.filter((o) => o.provider === r.provider && (o.method ?? '') === r.method); return { ...r, orders: os.length, lastOrder: os[os.length - 1]?.createdAt ?? null }; }).sort((a, c) => c.orders - a.orders) };
+}
+
 // ---------- Clientes ----------
 
 const buyers = new Map(data.customers.map((c) => [c.id, c]));
@@ -237,7 +261,7 @@ function route(method: string, path: string, p: P, body: any): unknown {
   if (path === '/auth/me' && method === 'GET') {
     const b = session.brandId ? brands.find((x) => x.id === session!.brandId)! : null;
     return { user: { id: session.id, email: session.email, name: session.name, role: session.role, brandId: session.brandId, mustChangePassword: false },
-      brand: b ? { id: b.id, name: b.name, slug: b.slug, logoUrl: b.logoUrl, customersPanel: b.customersPanel, customersContact: b.customersContact } : null };
+      brand: b ? { id: b.id, name: b.name, slug: b.slug, logoUrl: b.logoUrl, customersPanel: b.customersPanel, customersContact: b.customersContact, showCosts: b.showCosts } : null };
   }
   if (path === '/auth/me') { session.name = body.name; return { ok: true }; }
   if (path === '/auth/me/password') {
@@ -282,6 +306,7 @@ function route(method: string, path: string, p: P, body: any): unknown {
         coPurchase: [...co.entries()].map(([pid, s]) => ({ id: pid, name: data.products.find((x) => x.id === pid)!.name, orders: s.size })).sort((a, c) => c.orders - a.orders).slice(0, 5),
         stock: { total: st, unitsLast30: last30, velocityPerDay: vel, daysOfStock: st !== null && vel > 0 ? st / vel : null } };
     }
+    if (sub === '/costs') return costsRoute(b, f, p.granularity);
     if (sub.startsWith('/customers')) return customersRoute(b, f, p, sub);
     if (sub === '/geo') return geo(b, f);
     if (sub === '/heatmap') return heatmap(b, f);
@@ -296,6 +321,7 @@ function route(method: string, path: string, p: P, body: any): unknown {
     if (path === '/admin/brands/unassigned') return { brands: [], productsWithoutBrand: 0 };
     if (path === '/admin/brands' && method === 'POST') { const nb = { ...body, id: brands.length + 1, slug: String(body.name).toLowerCase().replace(/\W+/g, '-'), active: true }; brands.push(nb); return nb; }
     if (path.startsWith('/admin/brands/')) { const b = brands.find((x) => x.id === Number(path.split('/')[3]))!; Object.assign(b, body); return b; }
+    if (path === '/admin/fees') { if (method === 'PUT') fees = body; return feesRoute(); }
     if (path === '/admin/users' && method === 'GET') return users;
     if (path === '/admin/users' && method === 'POST') {
       if (users.some((u) => u.email === body.email)) throw new ApiError(409, 'Ya existe un usuario con ese email');

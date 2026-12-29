@@ -1,7 +1,8 @@
+import type * as costs from '../../../backend/src/services/costs-core';
 import type * as core from '../../../backend/src/services/customers-core';
 
 export interface User { id: number; email: string; name: string; role: 'admin' | 'brand'; brandId: number | null; mustChangePassword: boolean }
-export interface Me { user: User; brand: { id: number; name: string; slug: string; logoUrl: string | null; customersPanel: boolean; customersContact: boolean } | null }
+export interface Me { user: User; brand: { id: number; name: string; slug: string; logoUrl: string | null; customersPanel: boolean; customersContact: boolean; showCosts: boolean } | null }
 
 export interface Totals { revenue: number; gross: number; discount: number; units: number; orders: number; productsSold: number; avgTicket: number; unitsPerOrder: number }
 export interface Summary {
@@ -46,7 +47,7 @@ export interface Insight { tone: 'positive' | 'negative' | 'neutral' | 'warning'
 export interface BrandProfile {
   id: number; name: string; slug: string; logoUrl: string | null; description: string | null; contactName: string | null; contactEmail: string | null;
   monthlyGoal: number | null; lowStockThreshold: number; commissionRate: number | null; showPayout: boolean; products: number; publishedProducts: number;
-  customersPanel: boolean; customersContact: boolean;
+  customersPanel: boolean; customersContact: boolean; showCosts: boolean;
   partnerSince: string | null; firstSale: string | null; today: string;
 }
 export interface AdminBrand {
@@ -54,7 +55,7 @@ export interface AdminBrand {
   contactEmail: string | null; commissionRate: number | null; showPayout: boolean; monthlyGoal: number | null; lowStockThreshold: number;
   active: boolean; products?: number; users?: number;
   reportEmails: string[]; reportToUsers: boolean; reportRecipients?: number;
-  customersPanel: boolean; customersContact: boolean;
+  customersPanel: boolean; customersContact: boolean; showCosts: boolean;
 }
 export interface AdminUser {
   id: number; email: string; name: string; role: 'admin' | 'brand'; brandId: number | null; brandName: string | null; active: boolean;
@@ -69,6 +70,17 @@ export interface SyncStatus {
   customers?: { paid: number; identified: number; customers: number; contacts: number; loading: boolean };
   webhooksEnabled?: boolean;
   syncIntervalMinutes?: number;
+}
+
+// ---------- Gastos ----------
+export type CostType = costs.CostType;
+export type CostTotals = costs.CostTotals;
+export type CostsOverview = costs.CostsOverview;
+export interface Fees {
+  vatRate: number; shippingFallback: number | null;
+  rates: (costs.FeeRate & { orders: number; lastOrder: string | null })[];
+  /** Pedidos pagados con envío a domicilio y en cuántos Tienda Nube informó lo que costó. */
+  shipping: { orders: number; reported: number };
 }
 
 // ---------- Clientes (los cálculos y sus tipos viven en el backend) ----------

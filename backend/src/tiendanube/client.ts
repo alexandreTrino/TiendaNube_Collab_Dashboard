@@ -28,17 +28,26 @@ export class TnApiError extends Error {
 /** Campos que la API rechazó en el parámetro `fields`: se quitan de las llamadas siguientes. */
 const rejectedFields = new Set<string>();
 
+/** La API no aceptó `aggregates` con este token: se deja de pedir (solo agrega datos opcionales). */
+let aggregatesRejected = false;
+
 /** Lee los campos de un error "Invalid fields for this resource: a, b". */
 export function invalidFieldsIn(body: string): string[] {
   const m = body.match(/invalid fields for this resource:\s*([^"}\n]+)/i);
   return m ? m[1].split(',').map((f) => f.trim()).filter(Boolean) : [];
 }
 
-function withoutRejectedFields(url: string): string {
-  if (!rejectedFields.size) return url;
+function withoutParam(url: string, name: string): string {
   const u = new URL(url);
+  u.searchParams.delete(name);
+  return u.toString();
+}
+
+function withoutRejectedFields(url: string): string {
+  if (!rejectedFields.size && !aggregatesRejected) return url;
+  const u = new URL(aggregatesRejected ? withoutParam(url, 'aggregates') : url);
   const fields = u.searchParams.get('fields');
-  if (!fields) return url;
+  if (!fields) return u.toString();
   const kept = fields.split(',').map((f) => f.trim()).filter((f) => f && !rejectedFields.has(f));
   if (kept.length) u.searchParams.set('fields', kept.join(','));
   else u.searchParams.delete('fields');
@@ -56,6 +65,7 @@ export class TnClient {
 
   async request<T = any>(method: string, pathOrUrl: string, opts: { params?: Record<string, any>; body?: unknown } = {}) {
     let url = withoutRejectedFields(pathOrUrl.startsWith('http') ? pathOrUrl : this.url(pathOrUrl, opts.params));
+    let retriedWithoutAggregates = false;
     for (let attempt = 0; attempt < 6; attempt++) {
       const res = await this.fetchImpl(url, {
         method,
@@ -87,7 +97,18 @@ export class TnClient {
           attempt--;
           continue;
         }
+        // Sin permiso o soporte para `aggregates`, el pedido se pide sin él. Si el problema era otro, el error se repite y se reporta.
+        if (([400, 401, 403, 422].includes(res.status) || /aggregate/i.test(text)) && new URL(url).searchParams.has('aggregates')) {
+          url = withoutParam(url, 'aggregates');
+          retriedWithoutAggregates = true;
+          attempt--;
+          continue;
+        }
         throw new TnApiError(res.status, text, url);
+      }
+      if (retriedWithoutAggregates && !aggregatesRejected) {
+        aggregatesRejected = true;
+        console.warn('[tiendanube] la API no acepta "aggregates" con este token: los pedidos se piden sin él');
       }
       const remaining = Number(res.headers.get('x-rate-limit-remaining') ?? 40);
       if (remaining < 5) await sleep(600);

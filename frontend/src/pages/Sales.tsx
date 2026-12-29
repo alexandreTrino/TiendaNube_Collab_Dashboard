@@ -5,7 +5,7 @@ import type { SalesPage } from '../api/types';
 import { Button, Card, Empty, ErrorBox, PageTitle, Spinner } from '../components/ui';
 import { PAYMENT_LABEL, STATUS_LABEL, dateTime, money, money2, num } from '../lib/format';
 import { ContactLinks } from '../components/customers';
-import { useCustomerAccess, useDash, useFilters } from '../lib/session';
+import { useBrandAccess, useDash, useFilters } from '../lib/session';
 
 function StatusPill({ status, payment }: { status: string; payment: string }) {
   const cancelled = status === 'cancelled' || payment === 'refunded' || payment === 'voided';
@@ -21,7 +21,7 @@ function StatusPill({ status, payment }: { status: string; payment: string }) {
 
 export default function Sales() {
   const { params, f } = useFilters();
-  const { contact } = useCustomerAccess();
+  const { contact } = useBrandAccess();
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<number | null>(null);
   const [note, setNote] = useState('');
