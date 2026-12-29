@@ -40,7 +40,7 @@ A interface para as marcas está em **espanhol (México)**. Esta é a versão em
 
 | Tela | Conteúdo |
 |---|---|
-| **Resumen** | Frase-resumo do período, venta neta com comparação contra o período anterior, gráfico diário/semanal/mensal (venda, unidades ou pedidos) com a linha do período anterior, KPIs (pedidos, unidades, ticket médio, unidades por pedido, descontos, produtos vendidos), leituras automáticas ("Gua sha acelera +35%", "sábado é seu melhor dia", alertas de estoque), meta do mês com projeção de fechamento, liquidação estimada (venda − comissão Paradise, opcional por marca), status dos pedidos, top produtos, estados do México e mapa de calor dia × hora. |
+| **Resumen** | Frase-resumo do período, venta neta e venta bruta com comparação contra o período anterior, gráfico diário/semanal/mensal (venda, unidades ou pedidos) com a linha do período anterior, KPIs (pedidos, unidades, ticket médio, unidades por pedido, descontos, produtos vendidos), leituras automáticas ("Gua sha acelera +35%", "sábado é seu melhor dia", alertas de estoque), meta do mês com projeção de fechamento, liquidação estimada (venda − comissão Paradise, opcional por marca), status dos pedidos, top produtos, estados do México e mapa de calor dia × hora. |
 | **Productos** | Ranking com venda líquida, participação nas vendas da marca, unidades, variação vs. período anterior e estoque. Busca e ordenação. |
 | **Detalle de producto** | KPIs (venda líquida, unidades, pedidos, preço médio pago), evolução, variantes (vendas e estoque), estados que mais compram, produtos da mesma marca comprados juntos e cobertura de estoque em dias. |
 | **Ventas** | Lista de pedidos que tiveram produtos da marca: nº do pedido, data, itens da marca (SKU, qtd, preço, desconto rateado, neto), cupom, cidade/estado e status. Exportação CSV. |
@@ -67,6 +67,7 @@ Filtros globais: período (7/30/90 dias, este mês, mês passado, este ano, 12 m
 
 ## Regras de negócio
 
+- **Venta bruta** = preço × quantidade, antes do desconto do pedido e **sem frete**. O preço é o que ficou registrado no pedido.
 - **Venta neta** = preço × quantidade − desconto do pedido rateado proporcionalmente entre as linhas, **sem frete**.
 - **Venta pagada** = pedido não cancelado com pagamento `paid`, `partially_paid` ou `partially_refunded`.
 - Datas no fuso **America/Mexico_City**, pela data de conclusão do checkout (igual ao painel da Tienda Nube).

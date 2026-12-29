@@ -38,11 +38,16 @@ export default function Overview() {
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card>
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
             <div>
               <div className="text-[13px] text-muted">Venta neta (después de descuentos, sin envío)</div>
               <div className="font-display text-[48px] font-semibold leading-none tracking-tight sm:text-[52px]">{money(c.revenue)}</div>
               <div className="mt-1.5"><Delta value={delta(c.revenue, p.revenue)} /></div>
+            </div>
+            <div>
+              <div className="text-[13px] text-muted">Venta bruta (antes de descuentos, sin envío)</div>
+              <div className="mt-1 font-display text-[28px] font-semibold leading-none tracking-tight">{money(c.gross)}</div>
+              <div className="mt-1.5"><Delta value={delta(c.gross, p.gross)} /></div>
             </div>
           </div>
           <TrendChart data={series.data} />
