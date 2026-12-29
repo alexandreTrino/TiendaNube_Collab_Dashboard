@@ -40,7 +40,7 @@ The interface for brands is in **Spanish (Mexico)**. This is the English version
 
 | Screen | Content |
 |---|---|
-| **Resumen** (Overview) | A one-line summary of the period, net sales compared with the previous period, a daily/weekly/monthly chart (sales, units or orders) with the previous period's line, KPIs (orders, units, average ticket, units per order, discounts, products sold), automatic insights ("Gua sha up 35%", "Saturday is your best day", stock alerts), the monthly goal with an end-of-month projection, estimated payout (sales minus the Paradise commission, optional per brand), order statuses, top products, Mexican states and a day × hour heat map. |
+| **Resumen** (Overview) | A one-line summary of the period, net and gross sales compared with the previous period, a daily/weekly/monthly chart (sales, units or orders) with the previous period's line, KPIs (orders, units, average ticket, units per order, discounts, products sold), automatic insights ("Gua sha up 35%", "Saturday is your best day", stock alerts), the monthly goal with an end-of-month projection, estimated payout (sales minus the Paradise commission, optional per brand), order statuses, top products, Mexican states and a day × hour heat map. |
 | **Productos** (Products) | Ranking with net sales, share of the brand's sales, units, change vs. the previous period and stock. Search and sorting. |
 | **Detalle de producto** (Product detail) | KPIs (net sales, units, orders, average price paid), trend, variants (sales and stock), states that buy the most, products of the same brand bought together and stock coverage in days. |
 | **Ventas** (Sales) | Orders that include the brand's products: order number, date, the brand's line items (SKU, quantity, price, prorated discount, net), coupon, city/state and status. CSV export. |
@@ -67,6 +67,7 @@ Global filters: period (7/30/90 days, this month, last month, this year, 12 mont
 
 ## Business rules
 
+- **Gross sales** = price × quantity, before the order discount and **excluding shipping**. The price is the one on the order.
 - **Net sales** = price × quantity − the order discount prorated across the lines, **excluding shipping**.
 - **Paid sale** = an order that is not cancelled, with payment `paid`, `partially_paid` or `partially_refunded`.
 - Dates use the **America/Mexico_City** time zone and the checkout completion date (same as the Tienda Nube admin).
