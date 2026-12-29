@@ -8,7 +8,7 @@ import { ContactLinks, SEGMENT_ORDER, SEGMENTS, SegmentPill } from '../component
 import { InsightList } from '../components/InsightList';
 import { Button, Card, Delta, Empty, ErrorBox, Kpi, Spinner, inputCls } from '../components/ui';
 import { delta, money, num, pct, shortDate } from '../lib/format';
-import { PRESETS, useCustomerAccess, useDash, useFilters } from '../lib/session';
+import { PRESETS, useBrandAccess, useDash, useFilters } from '../lib/session';
 
 type Granularity = 'day' | 'week' | 'month';
 const GRAN: { id: Granularity; label: string }[] = [{ id: 'day', label: 'Día' }, { id: 'week', label: 'Semana' }, { id: 'month', label: 'Mes' }];
@@ -28,7 +28,7 @@ const sel = 'min-h-[42px] rounded-lg border border-line bg-surface text-[14px] t
 
 export default function Customers() {
   const { f, params } = useFilters();
-  const access = useCustomerAccess();
+  const access = useBrandAccess();
   const [product, setProduct] = useState('');
   const [gran, setGran] = useState<Granularity | ''>('');
   const [view, setView] = useState<View>('period');

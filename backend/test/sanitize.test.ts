@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHmac } from 'node:crypto';
-import { orderDiscount, sanitizeOrder, sanitizeProduct } from '../src/tiendanube/sanitize.js';
+import { orderDiscount, sanitizeOrder, sanitizeProduct, shippingOwnerCost } from '../src/tiendanube/sanitize.js';
 import { validHmac } from '../src/routes/webhooks.js';
 
 const rawOrder = {
@@ -45,6 +45,42 @@ describe('sanitizeOrder', () => {
       subtotal: '1000.00', discount: '150.00', discount_coupon: '100.00', discount_gateway: '50.00',
       promotional_discount: { total_discount_amount: '20.00' }, total: '830.00',
     })).toBe(170);
+  });
+});
+
+describe('datos para los gastos', () => {
+  it('lee el costo del envío del pedido o de sus paquetes', () => {
+    expect(shippingOwnerCost({ shipping_cost_owner: '128.50' })).toBe(128.5);
+    const pack = (value: number | null) => ({ shipping: { merchant_cost: { value, currency: 'MXN' } }, recipient: { name: 'Cliente Real' } });
+    expect(shippingOwnerCost({ fulfillments: [pack(100), pack(28.5)] })).toBe(128.5);
+    expect(shippingOwnerCost({ shipping_cost_owner: '0.00', fulfillment_orders: [pack(90)] })).toBe(90);
+    // Sin aggregates solo llegan los ids de los paquetes.
+    expect(shippingOwnerCost({ fulfillments: [{ id: '01H' }] })).toBeNull();
+    expect(shippingOwnerCost({})).toBeNull();
+  });
+
+  it('identifica el medio de pago sin guardar datos de la tarjeta ni del destinatario', () => {
+    const { order } = sanitizeOrder({
+      ...rawOrder, gateway: 'a1b2', gateway_name: 'Pago Nube', storefront: 'store', shipping_pickup_type: 'ship',
+      payment_details: { method: 'credit_card', credit_card_company: 'visa', installments: '3' },
+      fulfillments: [{ recipient: { name: 'Cliente Real' }, shipping: { merchant_cost: { value: 120 } } }],
+    });
+    expect(order).toMatchObject({ payment_provider: 'Pago Nube', payment_method: 'credit_card', installments: 3, shipping_owner: 120, pickup: false });
+    expect(JSON.stringify(order)).not.toMatch(/visa|Cliente Real/);
+  });
+
+  it('agrupa los pagos fuera de una pasarela como pago manual', () => {
+    for (const o of [{ gateway: 'not-provided', gateway_name: '' }, { gateway: 'offline', gateway_name: 'Transferencia Bancaria' }, {}]) {
+      expect(sanitizeOrder({ ...rawOrder, ...o }).order).toMatchObject({ payment_provider: 'Pago manual', payment_method: null });
+    }
+    expect(sanitizeOrder({ ...rawOrder, gateway_name: 'PayPal' }).order.payment_provider).toBe('PayPal');
+  });
+
+  it('solo cuenta como recolección cuando el cliente la eligió', () => {
+    const pickup = (o: object) => sanitizeOrder({ ...rawOrder, ...o }).order.pickup;
+    expect(pickup({ shipping_pickup_type: 'pickup', storefront: 'store' })).toBe(true);
+    expect(pickup({ shipping_pickup_type: 'pickup', storefront: 'form' })).toBe(false);
+    expect(pickup({ shipping_pickup_type: 'ship', storefront: 'store' })).toBe(false);
   });
 });
 

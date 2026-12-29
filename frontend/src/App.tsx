@@ -16,6 +16,7 @@ const Stock = lazy(() => import('./pages/Stock'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Brands = lazy(() => import('./pages/admin/Brands'));
 const Users = lazy(() => import('./pages/admin/Users'));
+const Fees = lazy(() => import('./pages/admin/Fees'));
 const Sync = lazy(() => import('./pages/admin/Sync'));
 
 function AdminOnly({ children }: { children: ReactNode }) {
@@ -42,6 +43,7 @@ function AppRoutes() {
             <Route path="perfil" element={<Profile />} />
             <Route path="admin/marcas" element={<AdminOnly><Brands /></AdminOnly>} />
             <Route path="admin/usuarios" element={<AdminOnly><Users /></AdminOnly>} />
+            <Route path="admin/gastos" element={<AdminOnly><Fees /></AdminOnly>} />
             <Route path="admin/sync" element={<AdminOnly><Sync /></AdminOnly>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

@@ -7,9 +7,21 @@
 export interface DemoVariant { id: number; label: string | null; sku: string | null; price: number; stock: number | null }
 export interface DemoProduct { id: number; name: string; brand: string; imageUrl: string | null; published: boolean; createdAt: string; variants: DemoVariant[] }
 export interface DemoItem { id: number; productId: number; variantId: number; name: string; variantLabel: string | null; sku: string | null; unitPrice: number; quantity: number; gross: number; discount: number; net: number }
-export interface DemoOrder { id: number; number: number; status: string; paymentStatus: string; createdAt: string; province: string; city: string; coupons: string[]; subtotal: number; discount: number; shipping: number; total: number; items: DemoItem[]; customerId: number }
+export interface DemoOrder { id: number; number: number; status: string; paymentStatus: string; createdAt: string; province: string; city: string; coupons: string[]; subtotal: number; discount: number; shipping: number; total: number; items: DemoItem[]; customerId: number;
+  /** Costo del envío para la tienda (null = la tienda no lo informa) y medio de pago. */
+  shippingOwner: number | null; provider: string; method: string | null; installments: number }
 /** Persona inventada: correo en example.com y teléfono con ceros. */
 export interface DemoCustomer { id: number; name: string; email: string; phone: string; acceptsMarketing: boolean; province: string; city: string }
+/** Tarifas inventadas para la demo. */
+export const DEMO_FEES = {
+  vatRate: 0.16, shippingFallback: null as number | null,
+  rates: [
+    { provider: 'Pago Nube', method: 'credit_card', paymentRate: 0.034, paymentFixed: 3, platformRate: 0 },
+    { provider: 'Pago Nube', method: 'debit_card', paymentRate: 0.034, paymentFixed: 3, platformRate: 0 },
+    { provider: 'Kueski Pay', method: 'wire_transfer', paymentRate: 0.05, paymentFixed: 0, platformRate: 0.01 },
+    { provider: 'PayPal', method: 'wallet', paymentRate: 0.04, paymentFixed: 4, platformRate: 0.01 },
+  ],
+};
 export interface DemoData { products: DemoProduct[]; orders: DemoOrder[]; customers: DemoCustomer[] }
 
 function mulberry32(seed: number) {
@@ -105,6 +117,17 @@ function assignCustomers(orders: DemoOrder[], products: DemoProduct[], seed: num
   return customers;
 }
 
+/** Medio de pago y costo de la guía de cada pedido, con su propio azar para no alterar el resto de la demo. */
+function assignCosts(orders: DemoOrder[], seed: number) {
+  const rnd = mulberry32(seed);
+  for (const o of orders) {
+    const r = rnd();
+    [o.provider, o.method] = r < 0.55 ? ['Pago Nube', 'credit_card'] : r < 0.8 ? ['Pago Nube', 'debit_card'] : r < 0.92 ? ['Kueski Pay', 'wire_transfer'] : ['PayPal', 'wallet'];
+    o.installments = o.method === 'credit_card' && rnd() < 0.08 ? 3 : 1;
+    o.shippingOwner = rnd() < 0.06 ? null : Math.round((112 + rnd() * 58) * 100) / 100;
+  }
+}
+
 export function generateDemoData(today = new Date(), days = 400, seed = 20261221): DemoData {
   const rnd = mulberry32(seed);
   const pick = <T,>(arr: [T, number][]): T => {
@@ -173,10 +196,12 @@ export function generateDemoData(today = new Date(), days = 400, seed = 20261221
       orders.push({
         id: orderId++, number: number++, status, paymentStatus, createdAt: created.toISOString(), province, city,
         coupons: coupon ? [coupon] : [], subtotal, discount, shipping, total: subtotal - discount + shipping, items, customerId: 0,
+        shippingOwner: null, provider: '', method: null, installments: 1,
       });
     }
   }
   orders.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   orders.forEach((o, i) => { o.number = 100 + i; });
+  assignCosts(orders, seed + 2);
   return { products, orders, customers: assignCustomers(orders, products, seed + 1) };
 }

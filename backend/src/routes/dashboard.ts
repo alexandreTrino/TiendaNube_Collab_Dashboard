@@ -2,6 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { query } from '../db/pool.js';
 import { audit, resolveBrand } from '../auth/session.js';
+import * as costs from '../services/costs.js';
 import * as customers from '../services/customers.js';
 import * as m from '../services/metrics.js';
 import { todayLocal } from '../services/dates.js';
@@ -38,6 +39,7 @@ dashboardRouter.get('/brand', async (req, res) => {
     showPayout: b.show_payout,
     customersPanel: b.customers_panel,
     customersContact: b.customers_contact,
+    showCosts: b.show_costs,
     products: counts.rows[0].products,
     publishedProducts: counts.rows[0].published,
     partnerSince: counts.rows[0].since,
@@ -89,6 +91,17 @@ dashboardRouter.get('/sales.csv', async (req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="ventas_${f.from}_${f.to}.csv"`);
   res.send(await m.salesCsv(req.brandId!, f));
+});
+
+// ---------- Gastos ----------
+
+/** Un admin siempre ve los gastos; la marca, solo si Paradise lo activó para ella. */
+dashboardRouter.get('/costs', async (req, res) => {
+  if (req.user!.role !== 'admin' && !(await m.getBrand(req.brandId!))?.show_costs) {
+    return res.status(403).json({ error: 'El detalle de gastos no está activado para tu marca. Pídelo a tu contacto en Paradise.' });
+  }
+  const g = z.enum(['day', 'week', 'month']).optional().parse(req.query.granularity || undefined);
+  res.json(await costs.overview(req.brandId!, m.parseFilters(req.query), g));
 });
 
 // ---------- Clientes ----------

@@ -7,8 +7,9 @@ import { migrate } from '../db/migrate.js';
 import { pool, tx } from '../db/pool.js';
 import { hashPassword } from '../auth/session.js';
 import { customerKey, keyFingerprint } from '../tiendanube/customer.js';
-import { reattributeBrands, setState, upsertOrder, upsertProduct } from '../tiendanube/sync.js';
-import { generateDemoData } from './demo-data.js';
+import { ORDER_DATA_VERSION, reattributeBrands, setState, upsertOrder, upsertProduct } from '../tiendanube/sync.js';
+import { saveFees } from '../services/costs.js';
+import { DEMO_FEES, generateDemoData } from './demo-data.js';
 
 async function main() {
   if (config.isProd && process.env.ALLOW_DEMO_SEED !== 'true') throw new Error('Seed de demo bloqueado en producción');
@@ -34,11 +35,13 @@ async function main() {
       paid_at: o.paymentStatus === 'paid' ? o.createdAt : null, cancelled_at: o.status === 'cancelled' ? o.createdAt : null,
       subtotal: o.subtotal, discount_total: o.discount, shipping_customer: o.shipping, total: o.total, shipping_province: o.province,
       shipping_city: o.city, storefront: 'store', coupon_codes: o.coupons, tn_updated_at: o.createdAt,
+      shipping_owner: o.shippingOwner, pickup: false, payment_provider: o.provider, payment_method: o.method, installments: o.installments,
     }, o.items.map((i) => ({ id: i.id, order_id: o.id, product_id: i.productId, variant_id: i.variantId, name: i.name,
       variant_label: i.variantLabel, sku: i.sku, unit_price: i.unitPrice, quantity: i.quantity, gross: i.gross, discount: i.discount, net: i.net })), { key: customerKey({ contact_email: c.email })!, contact }));
   }
   await reattributeBrands();
-  await setState('orders', { lastSyncAt: new Date().toISOString(), backfillDone: true, customerKeys: keyFingerprint() });
+  await setState('orders', { lastSyncAt: new Date().toISOString(), backfillDone: true, customerKeys: keyFingerprint(), dataVersion: ORDER_DATA_VERSION });
+  await saveFees(DEMO_FEES);
   const pass = await hashPassword('demo12345a');
   await pool.query(`INSERT INTO users (email, name, password_hash, role) VALUES ('admin@demo.local', 'Admin Paradise', $1, 'admin') ON CONFLICT DO NOTHING`, [pass]);
   await pool.query(`INSERT INTO users (email, name, password_hash, role, brand_id)

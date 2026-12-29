@@ -94,7 +94,7 @@ async function totals(brandId: number, f: Filters) {
 export async function getBrand(brandId: number) {
   const { rows } = await query(
     `SELECT id, name, slug, tn_brand_name, logo_url, description, contact_name, contact_email, commission_rate,
-            show_payout, monthly_goal, low_stock_threshold, active, customers_panel, customers_contact
+            show_payout, monthly_goal, low_stock_threshold, active, customers_panel, customers_contact, show_costs
        FROM brands WHERE id = $1`,
     [brandId],
   );

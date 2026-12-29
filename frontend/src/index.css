@@ -16,6 +16,11 @@
   --accent: light-dark(#e8613c, #ff8a65); /* papaya */
   --series-1: light-dark(#1d7a57, #3fbf8a);
   --series-2: #5b8def;            /* segunda serie: distinguible del verde también con daltonismo */
+  /* Tipos de gasto, siempre en este orden: vecinos distinguibles también con daltonismo. */
+  --cost-discounts: light-dark(#257de0, #338ced);
+  --cost-shipping: light-dark(#f47230, #e76624);
+  --cost-platform: light-dark(#6a4ce2, #9887ef);
+  --cost-payment: light-dark(#f2a600, #d28e05);
   --series-prev: light-dark(#a3b0a9, #5e6f66);
   --up: light-dark(#0b6b2c, #5fd18a);
   --down: light-dark(#b3261e, #ff8a80);

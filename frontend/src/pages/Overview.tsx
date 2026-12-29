@@ -1,14 +1,20 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Receipt, TrendingUp } from 'lucide-react';
 import type { GeoRow, HeatCell, Insight, ProductRow, Series, Summary } from '../api/types';
 import { BarList, Heatmap, SegmentedBar, Sparkline, TrendChart } from '../components/charts';
+import { CostsPanel } from '../components/costs';
 import { InsightList } from '../components/InsightList';
-import { Card, Delta, Empty, ErrorBox, Kpi, Spinner } from '../components/ui';
+import { Card, Delta, Empty, ErrorBox, Kpi, Segmented, Spinner } from '../components/ui';
 import { dateTime, delta, money, num, num1, pct, shortDate } from '../lib/format';
-import { PRESETS, useDash, useFilters } from '../lib/session';
+import { PRESETS, useBrandAccess, useDash, useFilters } from '../lib/session';
 
 export default function Overview() {
   const { f } = useFilters();
   const nav = useNavigate();
+  const access = useBrandAccess();
+  const canSeeCosts = access.isAdmin || access.costs;
+  const [view, setView] = useState<'sales' | 'costs'>('sales');
   const summary = useDash<Summary>('/summary');
   const series = useDash<Series>('/timeseries');
   const products = useDash<ProductRow[]>('/products');
@@ -38,19 +44,31 @@ export default function Overview() {
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card>
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-            <div>
-              <div className="text-[13px] text-muted">Venta neta (después de descuentos, sin envío)</div>
-              <div className="font-display text-[48px] font-semibold leading-none tracking-tight sm:text-[52px]">{money(c.revenue)}</div>
-              <div className="mt-1.5"><Delta value={delta(c.revenue, p.revenue)} /></div>
+          {canSeeCosts && (
+            <div className="mb-4">
+              <Segmented label="Qué mostrar" value={view} onChange={setView} options={[
+                { id: 'sales', label: 'Ventas', icon: <TrendingUp size={15} aria-hidden /> },
+                { id: 'costs', label: 'Gastos', icon: <Receipt size={15} aria-hidden /> },
+              ]} />
             </div>
-            <div>
-              <div className="text-[13px] text-muted">Venta bruta (antes de descuentos, sin envío)</div>
-              <div className="mt-1 font-display text-[28px] font-semibold leading-none tracking-tight">{money(c.gross)}</div>
-              <div className="mt-1.5"><Delta value={delta(c.gross, p.gross)} /></div>
-            </div>
-          </div>
-          <TrendChart data={series.data} />
+          )}
+          {canSeeCosts && view === 'costs' ? <CostsPanel /> : (
+            <>
+              <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+                <div>
+                  <div className="text-[13px] text-muted">Venta neta (después de descuentos, sin envío)</div>
+                  <div className="font-display text-[48px] font-semibold leading-none tracking-tight sm:text-[52px]">{money(c.revenue)}</div>
+                  <div className="mt-1.5"><Delta value={delta(c.revenue, p.revenue)} /></div>
+                </div>
+                <div>
+                  <div className="text-[13px] text-muted">Venta bruta (antes de descuentos, sin envío)</div>
+                  <div className="mt-1 font-display text-[28px] font-semibold leading-none tracking-tight">{money(c.gross)}</div>
+                  <div className="mt-1.5"><Delta value={delta(c.gross, p.gross)} /></div>
+                </div>
+              </div>
+              <TrendChart data={series.data} />
+            </>
+          )}
         </Card>
         <div className="grid grid-cols-2 gap-4">
           <Kpi label="Pedidos" value={num(c.orders)} d={delta(c.orders, p.orders)} spark={<Sparkline points={series.data.current} metric="orders" />} />

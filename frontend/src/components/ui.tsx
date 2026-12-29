@@ -167,6 +167,23 @@ export function CheckField({ label, help, checked, onChange, id }: { label: stri
   );
 }
 
+/** Selector de una opción entre pocas. Con `iconOnly`, el nombre va en la etiqueta accesible y en el globo del mouse. */
+export function Segmented<T extends string>({ options, value, onChange, label, iconOnly = false }: {
+  options: { id: T; label: string; icon?: ReactNode }[]; value: T; onChange: (id: T) => void; label: string; iconOnly?: boolean;
+}) {
+  return (
+    <div className="inline-flex rounded-lg border border-line p-0.5" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.id} type="button" aria-pressed={value === o.id} onClick={() => onChange(o.id)}
+          aria-label={iconOnly ? o.label : undefined} title={iconOnly ? o.label : undefined}
+          className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-md ${iconOnly ? 'px-2' : 'px-2.5'} text-[13px] ${value === o.id ? 'bg-brand text-brand-ink' : 'text-muted hover:text-ink'}`}>
+          {o.icon}{!iconOnly && o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export const inputCls = 'w-full min-h-[42px] rounded-lg border border-line bg-surface px-3 text-ink placeholder:text-muted focus:border-series';
 
 export function PageTitle({ title, children }: { title: ReactNode; children?: ReactNode }) {
